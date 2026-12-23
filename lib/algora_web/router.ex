@@ -41,6 +41,7 @@ defmodule AlgoraWeb.Router do
     forward "/ingest", AlgoraWeb.Plugs.RewriteIngestPlug, upstream: :ingest_url
 
     get "/health", AlgoraWeb.HealthController, :index
+    get "/bone/choices", AlgoraWeb.BoneChoicesController, :index
   end
 
   scope "/", AlgoraWeb do

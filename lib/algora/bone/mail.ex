@@ -4,7 +4,8 @@ defmodule Algora.Bone.Mail do
   BONE keeps a single name per address, so the author of an approach is only in its own mail.
   """
 
-  defstruct [:message_id, :in_reply_to, :name, :address, :text]
+  # `jarvis?`: written by Jarvis itself; its relay strips that header from what an agent sends.
+  defstruct [:message_id, :in_reply_to, :name, :address, :text, jarvis?: false]
 
   def parse(raw) do
     {head, body} =
@@ -21,6 +22,7 @@ defmodule Algora.Bone.Mail do
       in_reply_to: normalize(headers["in-reply-to"]),
       name: name,
       address: address,
+      jarvis?: headers["x-jarvis-session"] == "jarvis",
       text: decode(body, headers["content-transfer-encoding"])
     }
   end

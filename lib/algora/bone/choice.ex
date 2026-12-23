@@ -25,6 +25,19 @@ defmodule Algora.Bone.Choice do
     if approaches(ticket) != [], do: Repo.get_by(__MODULE__, task_message_id: ticket.provider_id)
   end
 
+  @doc "Every choice BONE does not hold yet, oldest first, for Jarvis to write there."
+  def pending do
+    from(c in __MODULE__,
+      join: t in Ticket,
+      on: t.provider_id == c.task_message_id and t.provider == "bone",
+      order_by: c.updated_at,
+      select: {c, t}
+    )
+    |> Repo.all()
+    |> Enum.filter(fn {choice, ticket} -> key(ticket, choice) != nil end)
+    |> Enum.map(fn {choice, _ticket} -> choice end)
+  end
+
   @doc "The ticket is read again: BONE may have changed since the page was opened."
   def save(ticket_id, approach_id, reason) do
     ticket = Repo.get(Ticket, ticket_id)

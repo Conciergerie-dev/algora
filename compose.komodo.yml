@@ -31,6 +31,8 @@ services:
       BONE_PROJECTS: ${BONE_PROJECTS:-}
       # The one address that may sign in (code by mail) and choose an approach.
       BONE_CHOOSER: ${BONE_CHOOSER:-}
+      # Shown by Jarvis to read the choices (openssl rand -hex 32). Without it, that address answers 404.
+      BONE_CHOICES_TOKEN: ${BONE_CHOICES_TOKEN:-}
       # The mail server for that code, on port 465.
       MAIL_FROM: ${MAIL_FROM:-}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -63,6 +65,11 @@ services:
       - traefik.http.routers.${APP_ROUTER}.tls.certresolver=letsencrypt
       # No page without a Voidauth session. A missing middleware disables the router, it does not open it.
       - traefik.http.routers.${APP_ROUTER}.middlewares=voidauth@docker
+      # The one address without Voidauth: the choices, for Jarvis, which shows BONE_CHOICES_TOKEN.
+      - traefik.http.routers.${APP_ROUTER}-choices.rule=Host(`${APP_HOST}`) && Path(`/bone/choices`)
+      - traefik.http.routers.${APP_ROUTER}-choices.priority=1000
+      - traefik.http.routers.${APP_ROUTER}-choices.entrypoints=https
+      - traefik.http.routers.${APP_ROUTER}-choices.tls.certresolver=letsencrypt
       - traefik.http.routers.${APP_ROUTER}-http.rule=Host(`${APP_HOST}`)
       - traefik.http.routers.${APP_ROUTER}-http.entrypoints=http
       - traefik.http.routers.${APP_ROUTER}-http.middlewares=redirect-to-https@docker

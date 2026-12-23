@@ -5,6 +5,7 @@ defmodule Algora.Bone.Contract do
   BONE is the only truth: an approach is a request titled `<task> · approche <key>`, related to its
   task. `!Approved.` keeps it, `!Canceled.` rejects it, `!Applied.` on its series delivers it.
   Money lines: `Devis: 40` in an approach is its quote, `Cout: 31.20` next to `!Applied.` the real cost.
+  A description is rewritten by a reply holding `Spec v<n>`: the highest number is the current one.
   """
 
   alias Algora.Bone.Mail
@@ -12,6 +13,7 @@ defmodule Algora.Bone.Contract do
   defstruct [:id, :message_id, :project, :title, :text, :status, :created_at, approaches: []]
 
   @tag ~r/\A\s*\[(?:TODO|BUG) ([^\]\s]+)\]\s*(.*)\z/su
+  @spec_line ~r/^Spec v(\d{1,4})[ \t]*(?:\n|\z)/m
   @approach ~r/\A(.*\S)\s+·\s+approche\s+(\S+)\z/su
 
   @doc "Every task of an export, most recent first."
@@ -80,7 +82,7 @@ defmodule Algora.Bone.Contract do
       message_id: task.message_id,
       project: task.project,
       title: task.title,
-      text: text(mails[task.message_id]),
+      text: current_text(mails[task.message_id], replies),
       status: status,
       created_at: task.created_at,
       approaches: approaches |> Enum.sort_by(& &1.key) |> Enum.map(&approach(&1, mails, replies))
@@ -106,7 +108,7 @@ defmodule Algora.Bone.Contract do
       message_id: approach.message_id,
       key: approach.key,
       status: approach.status,
-      text: text(mail),
+      text: current_text(mail, replies),
       quote: money(mail, "Devis"),
       cost: cost(approach, replies),
       author: (mail && mail.name) || "Auteur inconnu",
@@ -116,10 +118,10 @@ defmodule Algora.Bone.Contract do
     }
   end
 
-  # Written by whoever closed the approach, next to `!Applied.` on one of its series.
+  # Written by whoever closed the approach, next to `!Applied.` on one of its series or on itself.
   defp cost(approach, replies) do
-    approach.series
-    |> Enum.flat_map(fn {id, _subject} -> replies[id] || [] end)
+    [approach.message_id | Enum.map(approach.series, &elem(&1, 0))]
+    |> Enum.flat_map(&(replies[&1] || []))
     |> Enum.find_value(&(&1.address in approach.deciders and &1.text =~ ~r/^!Applied\./m and money(&1, "Cout")))
     |> case do
       %Decimal{} = cost -> cost
@@ -140,12 +142,25 @@ defmodule Algora.Bone.Contract do
     Enum.find_value(replies, fn mail ->
       with true <- mail.address in approach.deciders,
            [_, reason] <- Regex.run(~r/\A!(?:Approved|Canceled)\.\s*\n(.*)\z/su, mail.text),
-           reason when reason != "" <- String.trim(reason) do
+           reason when reason != "" <- reason |> String.split(@spec_line) |> hd() |> String.trim() do
         reason
       else
         _ -> nil
       end
     end)
+  end
+
+  # Only Jarvis rewrites a description: anyone else may write the same words in the thread.
+  defp current_text(mail, replies) do
+    specs =
+      for %{jarvis?: true, text: text} <- (mail && replies[mail.message_id]) || [],
+          [line, number] <- [Regex.run(@spec_line, text)],
+          do: {String.to_integer(number), text |> String.split(line, parts: 2) |> List.last()}
+
+    case Enum.max_by(specs, &elem(&1, 0), fn -> nil end) do
+      {_number, text} -> text(%{text: text})
+      nil -> text(mail)
+    end
   end
 
   # Command and quote lines are not part of what the agent proposes.

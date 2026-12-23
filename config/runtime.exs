@@ -46,6 +46,8 @@ config :algora, Algora.Bone,
   maildir: System.get_env("BONE_MAILDIR"),
   # The one address that may sign in and choose an approach
   chooser: System.get_env("BONE_CHOOSER"),
+  # What Jarvis shows to read the choices (32 characters or more); without it, nobody can
+  choices_token: System.get_env("BONE_CHOICES_TOKEN"),
   # "7=Site web,9=Outils": the names of the projects
   projects:
     "BONE_PROJECTS"

@@ -89,4 +89,61 @@ defmodule Algora.BoneTest do
     assert %{approaches: [%{reason: "Dit par chef@x"}, %{reason: nil}]} =
              reports |> Contract.from_reports(mails) |> Enum.find(&(&1.title == "X"))
   end
+
+  describe "what Jarvis writes in a thread" do
+    @request %{"type" => "request", "subject" => "[TODO 1] X", "message-id" => "<x@x>"}
+    @approach %{
+      "type" => "request",
+      "subject" => "[TODO 1] X · approche a",
+      "message-id" => "<a@x>",
+      "acked" => "chef@x",
+      "closed" => "chef@x",
+      "close-reason" => "resolved",
+      "related-to" => [%{"subject" => "[TODO 1] X", "message-id" => "<x@x>"}]
+    }
+
+    defp mail(id, parent, text, session \\ "jarvis", from \\ "chef@x") do
+      Bone.Mail.parse(
+        "From: \"J\" <#{from}>\r\nMessage-ID: <#{id}>\r\n" <>
+          if(parent, do: "In-Reply-To: <#{parent}>\r\n", else: "") <>
+          "X-Jarvis-Session: #{session}\r\nX-Jarvis-Fiche: eyJuIjox\r\n fQ==\r\n\r\n" <> text
+      )
+    end
+
+    defp read(mails) do
+      [task] = Contract.from_reports([@request, @approach], Map.new(mails, &{&1.message_id, &1}))
+      task
+    end
+
+    test "the text is the last description, whatever its place in the mail" do
+      task =
+        read([
+          mail("x@x", nil, "First"),
+          mail("1@x", "x@x", "Spec v2\r\n\r\nSecond\r\nSpec v9\r\nstill the text"),
+          mail("2@x", "x@x", "!Approved.\r\n\r\na note\r\n\r\nSpec v10\r\n\r\nTenth"),
+          mail("3@x", "x@x", "state : IN_REVIEW"),
+          mail("4@x", "x@x", "Spec v11\r\n\r\nFrom an agent", "cc-mac-a")
+        ])
+
+      assert task.text == "Tenth"
+
+      assert read([mail("x@x", nil, "First"), mail("1@x", "x@x", "Spec v1\r\n\r\nA\r\nSpec v9\r\nB")]).text ==
+               "A\nSpec v9\nB"
+
+      assert read([mail("x@x", nil, "First"), mail("1@x", "x@x", "Spec v1")]).text == ""
+    end
+
+    test "the real cost and the reason, on an approach closed without its series" do
+      assert %{approaches: [approach]} =
+               read([
+                 mail("a@x", nil, "!Related-to: <x@x>\r\n\r\nDevis: 40.00 $\r\n\r\nThis way."),
+                 mail("1@x", "a@x", "!Approved.\r\n\r\nSimpler.\r\n\r\nSpec v1\r\n\r\nThat way."),
+                 mail("2@x", "a@x", "!Applied.\r\n\r\nCout: 31.20"),
+                 mail("3@x", "a@x", "!Applied.\r\n\r\nCout: 1.00", "cc-mac-a", "agent@x")
+               ])
+
+      assert %{reason: "Simpler.", text: "That way.", status: :delivered} = approach
+      assert Contract.points(approach) == Decimal.new("8.80")
+    end
+  end
 end

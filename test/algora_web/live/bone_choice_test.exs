@@ -139,4 +139,42 @@ defmodule AlgoraWeb.BoneChoiceTest do
     {:ok, view, _} = live(conn, path("Choisir la langue"))
     refute has_element?(view, "#choice")
   end
+
+  describe "GET /bone/choices" do
+    @token String.duplicate("a", 32)
+
+    defp choices(conn, token), do: conn |> put_req_header("authorization", "Bearer #{token}") |> get("/bone/choices")
+
+    defp with_token(token) do
+      config = Application.get_env(:algora, Bone)
+      Application.put_env(:algora, Bone, Keyword.put(config, :choices_token, token))
+    end
+
+    test "gives Jarvis the choices BONE does not hold yet", %{conn: conn} do
+      with_token(@token)
+      assert conn |> choices(@token) |> json_response(200) == %{"choices" => []}
+
+      ticket = Repo.get_by!(Ticket, title: "Choisir la langue")
+      {:ok, _} = Choice.save(ticket.id, "t3b@x.org", "plus simple")
+
+      assert %{"choices" => [choice]} = conn |> choices(@token) |> json_response(200)
+      assert %{"task" => "t3@x.org", "approach" => "t3b@x.org", "reason" => "plus simple"} = choice
+
+      # Written in BONE since: no approach is left to choose.
+      Repo.update!(Ecto.Changeset.change(ticket, provider_meta: %{"approaches" => []}))
+      assert conn |> choices(@token) |> json_response(200) == %{"choices" => []}
+    end
+
+    test "nothing without the token, nor when none is set", %{conn: conn} do
+      with_token(@token)
+      assert choices(conn, "wrong").status == 401
+      assert get(conn, "/bone/choices").status == 401
+      assert post(conn, "/bone/choices", %{}).status == 404
+
+      for unset <- [nil, "", "short"] do
+        with_token(unset)
+        assert choices(conn, unset || "").status == 404
+      end
+    end
+  end
 end
