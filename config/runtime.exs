@@ -81,6 +81,10 @@ if config_env() == :prod and bone_only? do
     migration_primary_key: [type: :string],
     migration_timestamps: [type: :utc_datetime_usec]
 
+  # The sign-in page needs both. A salt is not a secret: SECRET_KEY_BASE signs.
+  config :algora, :login_code, ttl: 3600, salt: "algora-login-code"
+  config :algora, :local_store, ttl: 3600, salt: "algora-local-store"
+
   # Without the mail settings the pages still work, only the login code cannot be sent.
   config :algora, Algora.Mailer,
     adapter: Swoosh.Adapters.Scaleway,

@@ -166,7 +166,8 @@ defmodule AlgoraWeb.UserAuth do
         |> Ecto.Changeset.change(last_active_at: DateTime.utc_now())
         |> Algora.Repo.update()
 
-        Algora.Repo.insert_activity(user, %{type: :user_online, notify_users: []})
+        # Its notification needs Oban, not started in BONE mode.
+        if !Algora.Bone.only?(), do: Algora.Repo.insert_activity(user, %{type: :user_online, notify_users: []})
       end)
     end
 
