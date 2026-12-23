@@ -46,7 +46,7 @@ defmodule AlgoraWeb.User.Nav do
 
   def assign_nav_items(%{assigns: %{current_user: nil}} = socket, _mode), do: socket
 
-  def assign_nav_items(socket, :default) do
+  def assign_nav_items(socket, _mode) do
     assign(socket, :nav, [])
   end
 end

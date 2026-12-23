@@ -33,6 +33,10 @@ defmodule AlgoraWeb.Analytics do
     ipinfo_in_session = get_session(conn, @ipinfo_key)
 
     cond do
+      # The visitor's address stays here: the pages of BONE need no country.
+      Algora.Bone.only?() ->
+        assign(conn, :current_country, nil)
+
       country_in_session == nil ->
         ip = get_client_ip(conn)
         ip_debug = debug_ip_headers(conn)
@@ -47,7 +51,7 @@ defmodule AlgoraWeb.Analytics do
 
             conn
             |> put_session(@country_code_key, country_code)
-            |> put_session(@ipinfo_key, Map.merge(data, %{"_debug" => ip_debug}))
+            |> put_session(@ipinfo_key, Map.put(data, "_debug", ip_debug))
             |> assign(:current_country, country_code)
 
           {:error, _} ->
@@ -80,7 +84,7 @@ defmodule AlgoraWeb.Analytics do
 
             conn
             |> put_session(@country_code_key, country_code)
-            |> put_session(@ipinfo_key, Map.merge(data, %{"_debug" => ip_debug}))
+            |> put_session(@ipinfo_key, Map.put(data, "_debug", ip_debug))
             |> assign(:current_country, country_code)
 
           {:error, _} ->

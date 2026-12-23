@@ -80,6 +80,17 @@ defmodule AlgoraWeb.BoneChoiceTest do
     assert has_element?(view, "#choice-pending", "Approche B")
   end
 
+  test "every open page also works once signed in", %{conn: conn} do
+    conn = sign_in(conn)
+
+    for path <- ~w(/projects /bounties /leaderboard /auth/login /projet-7/home /projet-7/bounties
+                   /projet-7/leaderboard /projet-7/team /agent-1/profile) do
+      assert get(conn, path).status == 200, path
+    end
+
+    assert conn |> get("/auth/logout") |> redirected_to()
+  end
+
   test "anyone else reads, and cannot choose even by sending the event", %{conn: conn} do
     {:ok, view, _} = live(conn, path("Choisir la langue"))
     assert has_element?(view, "#choice")

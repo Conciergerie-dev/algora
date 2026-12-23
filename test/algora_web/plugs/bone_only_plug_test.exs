@@ -22,6 +22,13 @@ defmodule AlgoraWeb.Plugs.BoneOnlyPlugTest do
     assert conn |> get("/bounties") |> html_response(200) =~ "Choisir la langue"
   end
 
+  test "the visitor's address is sent to nobody", %{conn: conn} do
+    # Without the BONE mode, this public address would be looked up on an outside service.
+    conn = conn |> put_req_header("x-forwarded-for", "192.0.2.7") |> get("/projects")
+    assert conn.status == 200
+    assert get_session(conn, "ipinfo") == nil
+  end
+
   test "closes everything else, webhooks and unknown routes included", %{conn: conn} do
     for path <-
           ~w(/auth/signup /callbacks/stripe/return /hire /preview /acme /acme/dashboard /acme/settings /acme/bounties/new
