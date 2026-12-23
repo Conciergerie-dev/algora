@@ -4,6 +4,7 @@ defmodule AlgoraWeb.SignInLive do
 
   alias Algora.Accounts
   alias Algora.Accounts.User
+  alias Algora.Bone
   alias Algora.Organizations
   alias Algora.Repo
   alias AlgoraWeb.Components.Logos
@@ -49,7 +50,7 @@ defmodule AlgoraWeb.SignInLive do
                 </.button>
               </div>
             </div>
-            <div :if={@mode == :login} class="mt-6">
+            <div :if={@mode == :login and !Algora.Bone.only?()} class="mt-6">
               <label class="mb-2 block text-sm/6 font-semibold">Sign in as...</label>
               <div class="grid grid-cols-2 gap-4">
                 <label class={[
@@ -127,7 +128,7 @@ defmodule AlgoraWeb.SignInLive do
               </.simple_form>
             </div>
 
-            <div id="developer-form">
+            <div :if={!Algora.Bone.only?()} id="developer-form">
               <.button :if={!@secret} href={@authorize_url} class="w-full py-5">
                 <Logos.github class="size-5 mr-2 -ml-1 shrink-0" /> Continue with GitHub
               </.button>
@@ -146,7 +147,10 @@ defmodule AlgoraWeb.SignInLive do
             </.simple_form>
           </div>
 
-          <div :if={!@secret} class="mt-8 text-center text-sm text-muted-foreground">
+          <div
+            :if={!@secret and !Algora.Bone.only?()}
+            class="mt-8 text-center text-sm text-muted-foreground"
+          >
             <%= if @mode == :signup do %>
               Already have an account?
               <.link
@@ -166,7 +170,10 @@ defmodule AlgoraWeb.SignInLive do
             <% end %>
           </div>
 
-          <div class="absolute bottom-8 text-center text-xs sm:text-sm text-muted-foreground max-w-[calc(100vw-2rem)] sm:max-w-sm w-full mx-auto">
+          <div
+            :if={!Algora.Bone.only?()}
+            class="absolute bottom-8 text-center text-xs sm:text-sm text-muted-foreground max-w-[calc(100vw-2rem)] sm:max-w-sm w-full mx-auto"
+          >
             By continuing, you agree to our
             <.link
               href={AlgoraWeb.Constants.get(:terms_url)}
@@ -184,7 +191,7 @@ defmodule AlgoraWeb.SignInLive do
           </div>
         </div>
       </div>
-      <div class="relative hidden w-0 flex-1 lg:block">
+      <div :if={!Algora.Bone.only?()} class="relative hidden w-0 flex-1 lg:block">
         <div class="absolute inset-0 overflow-y-auto bg-background">
           <div class="w-full mt-12 max-w-3xl mx-auto flex flex-col text-left px-12 pb-16">
             <h3 class="text-xl sm:text-2xl font-semibold tracking-tight text-foreground text-center">
@@ -297,17 +304,19 @@ defmodule AlgoraWeb.SignInLive do
   @impl true
   def mount(params, _session, socket) do
     authorize_url =
-      case params["return_to"] do
-        nil -> Algora.Github.authorize_url()
-        return_to -> Algora.Github.authorize_url(%{return_to: return_to})
+      case {Bone.only?(), params["return_to"]} do
+        {true, _} -> nil
+        {_, nil} -> Algora.Github.authorize_url()
+        {_, return_to} -> Algora.Github.authorize_url(%{return_to: return_to})
       end
 
     changeset = User.login_changeset(%User{}, %{})
 
     {:ok,
      socket
-     |> assign(:ip_address, AlgoraWeb.Util.get_ip(socket))
-     |> assign(:return_to, params["return_to"])
+     # One account in BONE mode: its attempts are counted together, whatever the address.
+     |> assign(:ip_address, if(Bone.only?(), do: "bone", else: AlgoraWeb.Util.get_ip(socket)))
+     |> assign(:return_to, params["return_to"] || if(Bone.only?(), do: "/projects"))
      |> assign(:authorize_url, authorize_url)
      |> assign(:secret, nil)
      |> assign(:mode, socket.assigns.live_action)
@@ -334,7 +343,13 @@ defmodule AlgoraWeb.SignInLive do
 
     changeset = User.login_changeset(%User{}, %{})
 
-    case Accounts.deliver_totp_signup_email(email, code) do
+    # Another address gets the same screen and no mail: the page does not say who may sign in.
+    sent =
+      if Bone.only?() and not Bone.chooser?(email),
+        do: {:ok, nil},
+        else: Accounts.deliver_totp_signup_email(email, code)
+
+    case sent do
       {:ok, _id} ->
         {:noreply,
          socket
@@ -350,7 +365,10 @@ defmodule AlgoraWeb.SignInLive do
 
   @impl true
   def handle_event("send_login_code", %{"user" => %{"login_code" => code}}, socket) do
-    case AlgoraWeb.UserAuth.verify_totp(socket.assigns.ip_address, socket.assigns.secret, String.trim(code)) do
+    checked = AlgoraWeb.UserAuth.verify_totp(socket.assigns.ip_address, socket.assigns.secret, String.trim(code))
+    refused? = Bone.only?() and not Bone.chooser?(socket.assigns.email)
+
+    case if(checked == :ok and refused?, do: {:error, :invalid_totp}, else: checked) do
       :ok ->
         handle =
           socket.assigns.email

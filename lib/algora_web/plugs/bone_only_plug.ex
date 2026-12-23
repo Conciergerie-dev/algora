@@ -21,6 +21,13 @@ defmodule AlgoraWeb.Plugs.BoneOnlyPlug do
   defp allowed?(%{method: method, path_info: path}) when method in ["GET", "HEAD"], do: page?(path)
   defp allowed?(_conn), do: false
 
+  # The mailbox where dev keeps the login code. Compiled out of a release.
+  if Application.compile_env(:algora, :dev_routes) do
+    defp page?(["dev", "mailbox" | _]), do: true
+  end
+
+  defp page?(["auth", action]), do: action in ~w(login logout)
+  defp page?(["callbacks", "email", "oauth"]), do: true
   defp page?([page]), do: page in ~w(projects bounties leaderboard health)
   defp page?([_org, page]), do: page in ~w(home bounties leaderboard team profile)
   defp page?([_org, "bounties", "bone-bounty-" <> _]), do: true

@@ -23,7 +23,8 @@ defmodule AlgoraWeb.Plugs.BoneOnlyPlugTest do
   end
 
   test "closes everything else, webhooks and unknown routes included", %{conn: conn} do
-    for path <- ~w(/auth/login /auth/signup /hire /preview /acme /acme/dashboard /acme/settings /acme/bounties/new
+    for path <-
+          ~w(/auth/signup /callbacks/stripe/return /hire /preview /acme /acme/dashboard /acme/settings /acme/bounties/new
                    /acme/jobs /callbacks/github/oauth /set_context/personal /og/x /api/shields/acme/bounties /user/settings
                    /asset/x /storage/x) do
       assert get(conn, path).status == 404, path

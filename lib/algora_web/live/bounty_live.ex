@@ -7,6 +7,7 @@ defmodule AlgoraWeb.BountyLive do
 
   alias Algora.Accounts
   alias Algora.Accounts.User
+  alias Algora.Bone
   alias Algora.Bounties
   alias Algora.Bounties.Bounty
   alias Algora.Bounties.LineItem
@@ -170,6 +171,8 @@ defmodule AlgoraWeb.BountyLive do
      |> assign(:participants, participants)
      |> assign(:reward_form, to_form(reward_changeset))
      |> assign(:exclusive_form, to_form(exclusive_changeset))
+     |> assign(:choice, Bone.Choice.get(bounty.ticket))
+     |> assign(:can_choose, Bone.chooser?(socket.assigns.current_user))
      |> assign_exclusives(bounty.shared_with)
      |> assign_line_items()}
   end
@@ -199,6 +202,12 @@ defmodule AlgoraWeb.BountyLive do
     {:noreply, socket}
   end
 
+  # A task of BONE has nothing to pay, share nor answer here: the choice is its only action.
+  @impl true
+  def handle_event(event, _params, %{assigns: %{ticket: %{provider: "bone"}}} = socket) when event != "choose" do
+    {:noreply, socket}
+  end
+
   @impl true
   def handle_event("send_message", %{"message" => content}, socket) do
     {:ok, message} =
@@ -215,6 +224,21 @@ defmodule AlgoraWeb.BountyLive do
      |> Phoenix.Component.update(:messages, &(&1 ++ [message]))
      |> push_event("clear-input", %{selector: "#message-input"})}
   end
+
+  @impl true
+  def handle_event("choose", %{"choice" => %{"approach" => approach} = params}, socket) do
+    if Bone.chooser?(socket.assigns.current_user) do
+      case Bone.Choice.save(socket.assigns.ticket.id, approach, params["reason"] || "") do
+        {:ok, choice} -> {:noreply, socket |> assign(:choice, choice) |> put_flash(:info, "Choix enregistré")}
+        {:error, :closed} -> {:noreply, put_flash(socket, :error, "Le choix est déjà fait dans BONE. Recharge la page.")}
+        {:error, _} -> {:noreply, put_flash(socket, :error, "Choix non enregistré")}
+      end
+    else
+      {:noreply, put_flash(socket, :error, "Connecte-toi pour choisir")}
+    end
+  end
+
+  def handle_event("choose", _params, socket), do: {:noreply, put_flash(socket, :error, "Choisis une approche")}
 
   @impl true
   def handle_event("reward", _params, socket) do
@@ -504,6 +528,63 @@ defmodule AlgoraWeb.BountyLive do
               </div>
             </.card_content>
           </.card>
+          <.card
+            :if={@ticket.provider == "bone" and Bone.Choice.approaches(@ticket) != []}
+            id="choice"
+          >
+            <.card_header>
+              <.card_title>Choisir une approche</.card_title>
+            </.card_header>
+            <.card_content>
+              <form id="choice-form" phx-submit="choose" class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <label
+                    :for={approach <- Bone.Choice.approaches(@ticket)}
+                    class={[
+                      "block rounded-lg border-2 border-border p-4 has-[:checked]:border-primary",
+                      "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary",
+                      @can_choose && "cursor-pointer hover:border-primary"
+                    ]}
+                  >
+                    <div class="flex items-center gap-2 font-semibold">
+                      <input
+                        :if={@can_choose}
+                        type="radio"
+                        name="choice[approach]"
+                        class="!rounded-full"
+                        value={approach["id"]}
+                        checked={@choice && @choice.approach_message_id == approach["id"]}
+                        required
+                      />
+                      <span>Approche {approach["key"]}</span>
+                      <span :if={approach["quote"]} class="ml-auto font-display text-success-400">
+                        ${approach["quote"]}
+                      </span>
+                    </div>
+                    <div class="mt-1 text-sm text-muted-foreground">{approach["author"]}</div>
+                    <p class="mt-3 whitespace-pre-line break-words text-sm" phx-no-format>{approach["text"]}</p>
+                  </label>
+                </div>
+                <p :if={@choice} id="choice-pending" class="text-sm text-amber-300" role="status">
+                  Approche {Bone.Choice.key(@ticket, @choice)} choisie, en attente d'envoi dans BONE. Tu peux encore changer.
+                </p>
+                <div :if={@can_choose} class="space-y-3">
+                  <label class="block text-sm font-medium" for="choice-reason">
+                    Ta raison (facultatif)
+                  </label>
+                  <textarea
+                    id="choice-reason"
+                    name="choice[reason]"
+                    rows="2"
+                    maxlength="2000"
+                    class="w-full rounded-lg border border-input bg-background p-2 text-sm"
+                    phx-no-format
+                  >{@choice && @choice.reason}</textarea>
+                  <.button type="submit" phx-disable-with="Enregistrement...">Choisir</.button>
+                </div>
+              </form>
+            </.card_content>
+          </.card>
         </div>
       </.scroll_area>
 
@@ -610,7 +691,7 @@ defmodule AlgoraWeb.BountyLive do
     </div>
 
     <.drawer
-      :if={@current_user}
+      :if={@current_user && @ticket.provider != "bone"}
       show={@show_exclusive_modal}
       on_cancel="close_drawer"
       direction="right"
@@ -640,7 +721,11 @@ defmodule AlgoraWeb.BountyLive do
         </.form>
       </.drawer_content>
     </.drawer>
-    <.drawer :if={@current_user} show={@show_reward_modal} on_cancel="close_drawer">
+    <.drawer
+      :if={@current_user && @ticket.provider != "bone"}
+      show={@show_reward_modal}
+      on_cancel="close_drawer"
+    >
       <.drawer_header>
         <.drawer_title>Reward Bounty</.drawer_title>
         <.drawer_description>

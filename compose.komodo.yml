@@ -1,7 +1,8 @@
 # Deployment by Komodo (Conciergerie, infra repo): the stack "algora" builds this fork on the server.
 #
 # Algora's pages fed by BONE: no GitHub, no Stripe, and every other route answers 404. The database is
-# only a copy built from BONE: no backup needed, it can be deleted at any time.
+# a copy built from BONE, plus the account and the choices not yet sent to BONE: do not delete it while a
+# page says "en attente d'envoi dans BONE".
 # From the stack environment: APP_HOST (public hostname), APP_ROUTER (Traefik router and image name),
 # SECRET_KEY_BASE (openssl rand -base64 48), DB_PASSWORD (openssl rand -hex 24), BONE_DIR (BONE's directory on the server, readable by uid 65534).
 
@@ -28,6 +29,12 @@ services:
       BONE_MAILDIR: /bone/maildir
       # Names of the projects: 7=Site web,9=Outils
       BONE_PROJECTS: ${BONE_PROJECTS:-}
+      # The one address that may sign in (code by mail) and choose an approach.
+      BONE_CHOOSER: ${BONE_CHOOSER:-}
+      # Scaleway Transactional Email, for that code.
+      MAIL_FROM: ${MAIL_FROM:-}
+      SCW_TEM_PROJECT_ID: ${SCW_TEM_PROJECT_ID:-}
+      SCW_TEM_SECRET_KEY: ${SCW_TEM_SECRET_KEY:-}
       ERL_FLAGS: "+S 2:2"
     volumes:
       - ${BONE_DIR:?}:/bone:ro

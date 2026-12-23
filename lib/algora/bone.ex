@@ -11,6 +11,16 @@ defmodule Algora.Bone do
   @doc "`BONE_ONLY=true`: only the pages fed by BONE are open, without GitHub nor Stripe."
   def only?, do: Application.get_env(:algora, :bone_only, false)
 
+  @doc "The one address that may sign in and choose (`BONE_CHOOSER`). Nobody when it is not set."
+  def chooser?(%{email: email}), do: chooser?(email)
+
+  def chooser?(email) when is_binary(email) do
+    chooser = Application.get_env(:algora, __MODULE__, [])[:chooser] || ""
+    chooser != "" and String.downcase(String.trim(email)) == String.downcase(chooser)
+  end
+
+  def chooser?(_), do: false
+
   @doc "Points can be negative: the leaderboards show those agents too."
   def lowest_points, do: Money.new!(:USD, -1_000_000)
 

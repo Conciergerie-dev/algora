@@ -103,6 +103,7 @@ defmodule Algora.Bone.Contract do
 
     %{
       id: id(approach.message_id),
+      message_id: approach.message_id,
       key: approach.key,
       status: approach.status,
       text: text(mail),

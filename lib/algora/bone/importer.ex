@@ -174,7 +174,7 @@ defmodule Algora.Bone.Importer do
         id: ids.ticket,
         provider: "bone",
         provider_id: task.message_id,
-        provider_meta: %{},
+        provider_meta: meta(task),
         type: :issue,
         title: task.title,
         description: task.text,
@@ -185,6 +185,24 @@ defmodule Algora.Bone.Importer do
 
     [{Ticket, ticket} | bounty(task, amount(task.approaches), ids, url, at)]
   end
+
+  # What the page needs to offer the choice, while BONE has none.
+  defp meta(%{status: :open, approaches: [_, _ | _] = approaches}) do
+    %{
+      "approaches" =>
+        for a <- approaches do
+          %{
+            "id" => a.message_id,
+            "key" => a.key,
+            "author" => a.author,
+            "quote" => a.quote && to_string(a.quote),
+            "text" => a.text
+          }
+        end
+    }
+  end
+
+  defp meta(_task), do: %{}
 
   # The chosen quote, or the lowest one while nothing is chosen. No quote, no bounty.
   defp amount(approaches) do

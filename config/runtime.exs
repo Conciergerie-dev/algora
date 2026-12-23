@@ -44,6 +44,8 @@ end
 config :algora, Algora.Bone,
   exports: decode_csv.("BONE_EXPORTS"),
   maildir: System.get_env("BONE_MAILDIR"),
+  # The one address that may sign in and choose an approach
+  chooser: System.get_env("BONE_CHOOSER"),
   # "7=Site web,9=Outils": the names of the projects
   projects:
     "BONE_PROJECTS"
@@ -59,7 +61,10 @@ config :algora,
   ignored_subdomains: decode_csv.("IGNORED_SUBDOMAINS")
 
 bone_only? = System.get_env("BONE_ONLY") == "true"
-config :algora, bone_only: bone_only?
+
+config :algora,
+  bone_only: bone_only?,
+  bone_mail_from: System.get_env("MAIL_FROM", "algora@localhost")
 
 if config_env() == :prod and bone_only? do
   host = System.fetch_env!("PHX_HOST")
@@ -75,6 +80,14 @@ if config_env() == :prod and bone_only? do
     pool_size: 5,
     migration_primary_key: [type: :string],
     migration_timestamps: [type: :utc_datetime_usec]
+
+  # Without the mail settings the pages still work, only the login code cannot be sent.
+  config :algora, Algora.Mailer,
+    adapter: Swoosh.Adapters.Scaleway,
+    project_id: System.get_env("SCW_TEM_PROJECT_ID", ""),
+    secret_key: System.get_env("SCW_TEM_SECRET_KEY", "")
+
+  config :swoosh, api_client: Swoosh.ApiClient.Finch, finch_name: Algora.Finch
 end
 
 if config_env() == :prod and not bone_only? do

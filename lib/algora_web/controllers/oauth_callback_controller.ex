@@ -68,7 +68,8 @@ defmodule AlgoraWeb.OAuthCallbackController do
   end
 
   def new(conn, %{"provider" => "email", "email" => email, "token" => token} = params) do
-    with {:ok, _login_token} <- AlgoraWeb.UserAuth.verify_login_code(token, email),
+    with true <- not Algora.Bone.only?() or Algora.Bone.chooser?(email),
+         {:ok, _login_token} <- AlgoraWeb.UserAuth.verify_login_code(token, email),
          {:ok, user} <- Accounts.get_or_register_user(email) do
       conn =
         if params["return_to"] do
@@ -79,6 +80,9 @@ defmodule AlgoraWeb.OAuthCallbackController do
 
       AlgoraWeb.UserAuth.log_in_user(conn, user)
     else
+      false ->
+        redirect(conn, to: "/")
+
       {:error, %Ecto.Changeset{} = changeset} ->
         Logger.debug("failed GitHub insert #{inspect(changeset.errors)}")
 

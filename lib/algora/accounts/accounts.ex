@@ -740,6 +740,19 @@ defmodule Algora.Accounts do
   end
 
   def deliver_totp_signup_email(email, code) do
+    if Algora.Bone.only?(), do: deliver_bone_code(email, code), else: deliver_algora_code(email, code)
+  end
+
+  defp deliver_bone_code(email, code) do
+    Email.new()
+    |> Email.to(email)
+    |> Email.from({"Algora", Application.fetch_env!(:algora, :bone_mail_from)})
+    |> Email.subject("#{code} : ton code Algora")
+    |> Email.text_body("Ton code de connexion : #{code}\n\nSi tu ne l'as pas demandé, ignore ce mail.")
+    |> Algora.Mailer.deliver()
+  end
+
+  defp deliver_algora_code(email, code) do
     email =
       Email.new()
       |> Email.to(email)
