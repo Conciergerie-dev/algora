@@ -1,0 +1,30 @@
+# BONE_ONLY=true: only the pages read from BONE. No Chrome, no Node at runtime (see Dockerfile for the full app).
+FROM node:23-bookworm-slim AS node
+
+FROM hexpm/elixir:1.18.1-erlang-27.3.4.6-debian-bookworm-20260610-slim AS builder
+RUN apt-get update -y && apt-get install -y --no-install-recommends build-essential git ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=node /usr/local /usr/local/node
+ENV PATH="/usr/local/node/bin:${PATH}" MIX_ENV=prod
+WORKDIR /app
+RUN mix local.hex --force && mix local.rebar --force
+COPY mix.exs mix.lock ./
+RUN mix deps.get --only prod
+COPY config/config.exs config/prod.exs config/
+RUN mix deps.compile
+COPY priv priv
+COPY lib lib
+COPY assets assets
+RUN npx --yes pnpm@8 --dir assets install --frozen-lockfile && mix assets.deploy && mix compile
+COPY config/runtime.exs config/
+COPY rel rel
+RUN mix release
+
+FROM debian:bookworm-20260610-slim
+RUN apt-get update -y && apt-get install -y --no-install-recommends libstdc++6 openssl libncurses6 ca-certificates curl \
+  && rm -rf /var/lib/apt/lists/*
+ENV LANG=C.UTF-8 MIX_ENV=prod BONE_ONLY=true
+WORKDIR /app
+COPY --from=builder --chown=nobody:root /app/_build/prod/rel/algora ./
+USER nobody
+CMD ["/app/bin/server"]

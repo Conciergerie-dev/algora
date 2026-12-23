@@ -12,6 +12,19 @@ defmodule Algora.Application do
     :ok = Appsignal.Logger.Handler.add("phoenix")
     :ok = Appsignal.Phoenix.LiveView.attach()
 
+    children = if Algora.Bone.only?(), do: bone_children(), else: children()
+
+    # See https://hexdocs.pm/elixir/Supervisor.html
+    # for other strategies and supported options
+    opts = [strategy: :one_for_one, name: Algora.Supervisor]
+    Supervisor.start_link(children, opts)
+  end
+
+  defp bone_children do
+    [AlgoraWeb.Telemetry, {Phoenix.PubSub, name: Algora.PubSub}, TwMerge.Cache, AlgoraWeb.Endpoint]
+  end
+
+  defp children do
     children =
       [
         {NodeJS.Supervisor, [path: LiveSvelte.SSR.NodeJS.server_path(), pool_size: 4]},
@@ -48,17 +61,11 @@ defmodule Algora.Application do
         UAInspector.Supervisor
       ] ++ Algora.Cloud.start()
 
-    children =
-      case Application.get_env(:algora, :cloudflare_tunnel) do
-        nil -> children
-        "" -> children
-        tunnel -> children ++ [{Algora.Tunnel, tunnel}]
-      end
-
-    # See https://hexdocs.pm/elixir/Supervisor.html
-    # for other strategies and supported options
-    opts = [strategy: :one_for_one, name: Algora.Supervisor]
-    Supervisor.start_link(children, opts)
+    case Application.get_env(:algora, :cloudflare_tunnel) do
+      nil -> children
+      "" -> children
+      tunnel -> children ++ [{Algora.Tunnel, tunnel}]
+    end
   end
 
   # Tell Phoenix to update the endpoint configuration

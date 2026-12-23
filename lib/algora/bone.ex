@@ -8,6 +8,19 @@ defmodule Algora.Bone do
   alias Algora.Bone.Contract
   alias Algora.Bone.Mail
 
+  @doc "`BONE_ONLY=true`: only the BONE pages run, without database, GitHub nor Stripe."
+  def only?, do: Application.get_env(:algora, :bone_only, false)
+
+  @doc "When the oldest export was written, `nil` when one is missing."
+  def updated_at do
+    paths = Application.get_env(:algora, __MODULE__, [])[:exports] || []
+    times = Enum.map(paths, &File.stat(&1, time: :posix))
+
+    if times != [] and Enum.all?(times, &match?({:ok, _}, &1)) do
+      times |> Enum.map(fn {:ok, stat} -> stat.mtime end) |> Enum.min() |> DateTime.from_unix!()
+    end
+  end
+
   @doc "An unreadable export is an error, never a partial list: a missing contract would look closed."
   def list_contracts do
     config = Application.get_env(:algora, __MODULE__, [])

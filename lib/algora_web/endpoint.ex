@@ -29,6 +29,8 @@ defmodule AlgoraWeb.Endpoint do
     gzip: false,
     only: AlgoraWeb.static_paths()
 
+  plug AlgoraWeb.Plugs.BoneOnlyPlug
+
   if Code.ensure_loaded?(Tidewave) do
     plug Tidewave
   end

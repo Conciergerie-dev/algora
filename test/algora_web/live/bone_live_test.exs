@@ -19,6 +19,7 @@ defmodule AlgoraWeb.BoneLiveTest do
   test "lists the contracts", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/contrats")
     assert has_element?(view, "#contracts a", "Exporter la liste")
+    assert has_element?(view, "#bone-updated-at")
   end
 
   test "an open contract never sends the authors to the browser", %{conn: conn} do

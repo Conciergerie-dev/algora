@@ -1,0 +1,56 @@
+# Deployment by Komodo (Conciergerie, infra repo): the stack "algora" builds this fork on the server.
+#
+# Read-only pages over BONE: no database, no GitHub, no Stripe, and every other route answers 404.
+# From the stack environment: APP_HOST (public hostname), APP_ROUTER (Traefik router and image name),
+# SECRET_KEY_BASE (openssl rand -base64 48), BONE_DIR (BONE's directory on the server, readable by uid 65534).
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.bone
+    image: algora-${APP_ROUTER:?}:latest
+    # Built on the server, never pulled.
+    pull_policy: build
+    restart: unless-stopped
+    environment:
+      PHX_HOST: ${APP_HOST:?}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?}
+      BONE_ONLY: "true"
+      # One reports/all.json per BONE source, separated by commas.
+      BONE_EXPORTS: ${BONE_EXPORTS:-/bone/site/public/jarvis/reports/all.json}
+      BONE_MAILDIR: /bone/maildir
+      ERL_FLAGS: "+S 2:2"
+    volumes:
+      - ${BONE_DIR:?}:/bone:ro
+    networks:
+      - proxy
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/tmp:uid=65534
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # Through eth0, not localhost: a wedged veth only shows from the bridged address (themisos, 2026-10-22).
+      test: ["CMD-SHELL", "curl --fail --silent --max-time 4 http://$$(hostname -i | cut -d' ' -f1):4000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.${APP_ROUTER}.rule=Host(`${APP_HOST:?}`)
+      - traefik.http.routers.${APP_ROUTER}.entrypoints=https
+      - traefik.http.routers.${APP_ROUTER}.tls.certresolver=letsencrypt
+      # No page without a Voidauth session. A missing middleware disables the router, it does not open it.
+      - traefik.http.routers.${APP_ROUTER}.middlewares=voidauth@docker
+      - traefik.http.routers.${APP_ROUTER}-http.rule=Host(`${APP_HOST}`)
+      - traefik.http.routers.${APP_ROUTER}-http.entrypoints=http
+      - traefik.http.routers.${APP_ROUTER}-http.middlewares=redirect-to-https@docker
+      - traefik.http.services.${APP_ROUTER}.loadbalancer.server.port=4000
+
+networks:
+  proxy:
+    external: true

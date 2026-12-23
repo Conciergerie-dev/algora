@@ -20,20 +20,26 @@ if System.get_env("PHX_SERVER") do
   config :algora, AlgoraWeb.Endpoint, server: true
 end
 
-decode_json_map = fn key -> case System.get_env(key) do
-  nil -> %{}
-  json -> :json.decode(json)
-end end
+decode_json_map = fn key ->
+  case System.get_env(key) do
+    nil -> %{}
+    json -> :json.decode(json)
+  end
+end
 
-decode_json_list = fn key -> case System.get_env(key) do
-  nil -> []
-  json -> json |> :json.decode() |> Enum.map(&List.to_tuple/1)
-end end
+decode_json_list = fn key ->
+  case System.get_env(key) do
+    nil -> []
+    json -> json |> :json.decode() |> Enum.map(&List.to_tuple/1)
+  end
+end
 
-decode_csv = fn key -> case System.get_env(key) do
-  nil -> []
-  val -> String.split(val, ",", trim: true)
-end end
+decode_csv = fn key ->
+  case System.get_env(key) do
+    nil -> []
+    val -> String.split(val, ",", trim: true)
+  end
+end
 
 config :algora, Algora.Bone,
   exports: decode_csv.("BONE_EXPORTS"),
@@ -47,7 +53,20 @@ config :algora,
   portfolio_subdomains: decode_csv.("PORTFOLIO_SUBDOMAINS"),
   ignored_subdomains: decode_csv.("IGNORED_SUBDOMAINS")
 
-if config_env() == :prod do
+bone_only? = System.get_env("BONE_ONLY") == "true"
+config :algora, bone_only: bone_only?
+
+if config_env() == :prod and bone_only? do
+  host = System.fetch_env!("PHX_HOST")
+
+  config :algora, AlgoraWeb.Endpoint,
+    url: [host: host, port: 443, scheme: "https"],
+    http: [ip: {0, 0, 0, 0}, port: String.to_integer(System.get_env("PORT", "4000"))],
+    check_origin: ["https://" <> host],
+    secret_key_base: System.fetch_env!("SECRET_KEY_BASE")
+end
+
+if config_env() == :prod and not bone_only? do
   config :algora, :github,
     client_id: System.fetch_env!("GITHUB_CLIENT_ID"),
     client_secret: System.fetch_env!("GITHUB_CLIENT_SECRET"),

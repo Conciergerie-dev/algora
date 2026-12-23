@@ -6,6 +6,8 @@ defmodule AlgoraWeb.Bone.Components do
   slot :inner_block, required: true
 
   def page(assigns) do
+    assigns = assign(assigns, :updated_at, Algora.Bone.updated_at())
+
     ~H"""
     <div class="container mx-auto max-w-5xl space-y-6 p-4 sm:px-6 lg:px-8">
       <nav aria-label="Principale" class="flex gap-6 border-b border-border text-sm font-medium">
@@ -13,6 +15,11 @@ defmodule AlgoraWeb.Bone.Components do
         <.tab to={~p"/classement"} active={@active == :leaderboard}>Classement</.tab>
       </nav>
       {render_slot(@inner_block)}
+      <p :if={@updated_at} id="bone-updated-at" class="text-xs text-muted-foreground">
+        BONE à jour le {@updated_at
+        |> DateTime.shift_zone!("Europe/Paris")
+        |> Calendar.strftime("%d/%m/%Y à %H:%M")}
+      </p>
     </div>
     """
   end
