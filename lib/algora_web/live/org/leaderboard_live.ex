@@ -9,7 +9,7 @@ defmodule AlgoraWeb.Org.LeaderboardLive do
   @impl true
   def mount(%{"org_handle" => handle}, _session, socket) do
     org = Organizations.get_org_by_handle!(handle)
-    top_earners = Accounts.list_developers(org_id: org.id, earnings_gt: Money.zero(:USD))
+    top_earners = Accounts.list_developers(org_id: org.id, earnings_gt: Algora.Bone.lowest_points())
 
     {:ok,
      socket

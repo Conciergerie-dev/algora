@@ -5,6 +5,7 @@ defmodule Algora.Application do
 
   use Application
 
+  alias Algora.Bone.Importer
   alias AlgoraCloud.Workers.SyncCandidates
 
   @impl true
@@ -21,7 +22,18 @@ defmodule Algora.Application do
   end
 
   defp bone_children do
-    [AlgoraWeb.Telemetry, {Phoenix.PubSub, name: Algora.PubSub}, TwMerge.Cache, AlgoraWeb.Endpoint]
+    [
+      AlgoraWeb.Telemetry,
+      Algora.Repo,
+      {Phoenix.PubSub, name: Algora.PubSub},
+      TwMerge.Cache,
+      Importer,
+      AlgoraWeb.Endpoint
+    ]
+  end
+
+  defp bone_importer do
+    if Application.get_env(:algora, Algora.Bone, [])[:exports] in [nil, []], do: [], else: [Importer]
   end
 
   defp children do
@@ -59,7 +71,7 @@ defmodule Algora.Application do
         Algora.Stargazer,
         TwMerge.Cache,
         UAInspector.Supervisor
-      ] ++ Algora.Cloud.start()
+      ] ++ Algora.Cloud.start() ++ bone_importer()
 
     case Application.get_env(:algora, :cloudflare_tunnel) do
       nil -> children

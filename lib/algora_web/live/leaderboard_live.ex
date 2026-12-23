@@ -6,7 +6,7 @@ defmodule AlgoraWeb.LeaderboardLive do
   alias Algora.Accounts.User
 
   def mount(_params, _session, socket) do
-    top_earners = Accounts.list_developers(earnings_gt: Money.zero(:USD))
+    top_earners = Accounts.list_developers(earnings_gt: Algora.Bone.lowest_points())
 
     {:ok,
      socket

@@ -349,7 +349,7 @@ defmodule AlgoraWeb.BountyLive do
                         rel="noopener"
                         class="block text-base font-display sm:text-xl font-medium text-muted-foreground hover:underline"
                       >
-                        {@host.provider_login}<span :if={@ticket.repository}>/{@ticket.repository.name}#{@ticket.number}</span>
+                        {@host.provider_login || @host.name}<span :if={@ticket.repository}>/{@ticket.repository.name}#{@ticket.number}</span>
                       </.link>
                     </div>
                   <% else %>
@@ -377,7 +377,7 @@ defmodule AlgoraWeb.BountyLive do
               </div>
             </.card_content>
           </.card>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div :if={@ticket.provider != "bone"} class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <.card class="flex flex-col items-between justify-center">
               <.card_content>
                 <div class="flex items-center justify-between gap-6">
@@ -511,7 +511,7 @@ defmodule AlgoraWeb.BountyLive do
         <div class="flex flex-none items-center justify-between border-b border-border bg-card/50 p-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <div class="flex justify-between items-center w-full">
             <h2 class="text-lg font-semibold">
-              Contributor chat
+              {@thread.title}
             </h2>
 
             <.avatar_group srcs={Enum.map(@participants, & &1.user.avatar_url)} />
@@ -550,7 +550,10 @@ defmodule AlgoraWeb.BountyLive do
                       </.avatar_fallback>
                     </.avatar>
                     <div class="max-w-[80%] relative rounded-2xl rounded-tl-none bg-muted p-3">
-                      {message.content}
+                      <div class="text-xs font-medium text-muted-foreground">
+                        {message.sender.name}
+                      </div>
+                      <span class="whitespace-pre-line break-words">{message.content}</span>
                       <div class="text-[10px] mt-1 text-muted-foreground">
                         {message.inserted_at
                         |> DateTime.to_time()
@@ -565,7 +568,10 @@ defmodule AlgoraWeb.BountyLive do
           </div>
         </.scroll_area>
 
-        <div class="mt-auto flex-none border-t border-border bg-card/50 p-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div
+          :if={@ticket.provider != "bone"}
+          class="mt-auto flex-none border-t border-border bg-card/50 p-4 backdrop-blur supports-[backdrop-filter]:bg-background/60"
+        >
           <form phx-submit="send_message" class="flex items-center gap-2">
             <div class="relative flex-1">
               <.input

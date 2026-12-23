@@ -73,15 +73,15 @@ defmodule AlgoraWeb.Router do
       live "/user/transactions", User.TransactionsLive, :index
       live "/user/settings", User.SettingsLive, :edit
       live "/user/installations", User.InstallationsLive, :index
-      live "/bounties", BountiesLive, :index
-      live "/bounties/:tech", BountiesLive, :index
-      live "/leaderboard", LeaderboardLive, :index
-      live "/projects", OrgsLive, :index
     end
 
     live_session :public,
       layout: {AlgoraWeb.Layouts, :user},
       on_mount: [{AlgoraWeb.UserAuth, :current_user}, Nav] do
+      live "/bounties", BountiesLive, :index
+      live "/bounties/:tech", BountiesLive, :index
+      live "/leaderboard", LeaderboardLive, :index
+      live "/projects", OrgsLive, :index
       live "/claims/:group_id", ClaimLive
       live "/payment/success", Payment.SuccessLive, :index
       live "/payment/canceled", Payment.CanceledLive, :index
@@ -89,11 +89,9 @@ defmodule AlgoraWeb.Router do
       live "/legal/privacy", Legal.PrivacyLive, :index
     end
 
-    live_session :bone, on_mount: [{AlgoraWeb.UserAuth, :current_user}] do
-      live "/", Bone.ContractsLive, :index
-      live "/contrats", Bone.ContractsLive, :index
-      live "/contrats/:id", Bone.ContractLive, :show
-      live "/classement", Bone.LeaderboardLive, :index
+    live_session :home,
+      on_mount: [{AlgoraWeb.Analytics, :current_country}, {AlgoraWeb.UserAuth, :current_user}] do
+      live "/", HomeLive
     end
 
     live_session :onboarding,

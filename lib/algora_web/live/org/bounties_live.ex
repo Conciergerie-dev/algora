@@ -42,7 +42,7 @@ defmodule AlgoraWeb.Org.BountiesLive do
         <div class="flex flex-wrap items-start justify-between gap-4 lg:flex-nowrap">
           <div>
             <h2 class="text-2xl font-bold dark:text-white">Bounties</h2>
-            <p class="text-sm dark:text-gray-300">
+            <p :if={!Algora.Bone.only?()} class="text-sm dark:text-gray-300">
               Create new bounties by commenting
               <code class="mx-1 inline-block rounded bg-emerald-950/75 px-1 py-0.5 font-mono text-sm text-emerald-400 ring-1 ring-emerald-400/25">
                 /bounty $1000

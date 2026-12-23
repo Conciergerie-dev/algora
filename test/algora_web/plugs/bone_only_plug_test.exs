@@ -6,17 +6,30 @@ defmodule AlgoraWeb.Plugs.BoneOnlyPlugTest do
     on_exit(fn -> Application.put_env(:algora, :bone_only, false) end)
   end
 
-  test "serves the BONE pages", %{conn: conn} do
-    for path <- ["/", "/contrats", "/classement", "/health"], do: assert(get(conn, path).status == 200)
+  test "serves the pages fed by BONE", %{conn: conn} do
+    assert conn |> get("/") |> redirected_to() == "/projects"
+    for path <- ["/projects", "/bounties", "/leaderboard", "/health"], do: assert(get(conn, path).status == 200, path)
+  end
+
+  test "the bounty list has no minimum amount", %{conn: conn} do
+    Application.put_env(:algora, Algora.Bone,
+      exports: ["test/support/fixtures/bone/all.json"],
+      maildir: "test/support/fixtures/bone/maildir"
+    )
+
+    on_exit(fn -> Application.delete_env(:algora, Algora.Bone) end)
+    {:ok, _, _} = Algora.Bone.Importer.run()
+    assert conn |> get("/bounties") |> html_response(200) =~ "Choisir la langue"
   end
 
   test "closes everything else, webhooks and unknown routes included", %{conn: conn} do
-    for path <- ~w(/auth/login /auth/signup /hire /bounties /leaderboard /preview /acme /acme/home /callbacks/github/oauth
-                   /set_context/personal /og/x /api/shields/acme/bounties /contrats/a/b /asset/x /storage/x) do
+    for path <- ~w(/auth/login /auth/signup /hire /preview /acme /acme/dashboard /acme/settings /acme/bounties/new
+                   /acme/jobs /callbacks/github/oauth /set_context/personal /og/x /api/shields/acme/bounties /user/settings
+                   /asset/x /storage/x) do
       assert get(conn, path).status == 404, path
     end
 
-    for path <- ~w(/ /contrats /webhooks/github /webhooks/stripe /api/store_session) do
+    for path <- ~w(/ /projects /webhooks/github /webhooks/stripe /api/store_session) do
       assert post(conn, path, %{}).status == 404, path
     end
   end

@@ -9,6 +9,8 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset=utf-8
 Content-Transfer-Encoding: 8bit
 
+Devis: 12 $
+
 Un mail à chaque échec.
 
 !Related-to: <t2@x.org>

@@ -43,7 +43,12 @@ end
 
 config :algora, Algora.Bone,
   exports: decode_csv.("BONE_EXPORTS"),
-  maildir: System.get_env("BONE_MAILDIR")
+  maildir: System.get_env("BONE_MAILDIR"),
+  # "7=Site web,9=Outils": the names of the projects
+  projects:
+    "BONE_PROJECTS"
+    |> decode_csv.()
+    |> Map.new(&(&1 |> String.split("=", parts: 2) |> List.to_tuple()))
 
 config :algora,
   redirects: decode_json_list.("REDIRECTS_JSON"),
@@ -64,6 +69,12 @@ if config_env() == :prod and bone_only? do
     http: [ip: {0, 0, 0, 0}, port: String.to_integer(System.get_env("PORT", "4000"))],
     check_origin: ["https://" <> host],
     secret_key_base: System.fetch_env!("SECRET_KEY_BASE")
+
+  config :algora, Algora.Repo,
+    url: System.fetch_env!("DATABASE_URL"),
+    pool_size: 5,
+    migration_primary_key: [type: :string],
+    migration_timestamps: [type: :utc_datetime_usec]
 end
 
 if config_env() == :prod and not bone_only? do

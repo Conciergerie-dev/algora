@@ -388,9 +388,31 @@
 
 <div :if={!@current_user && !assigns[:screenshot?]} class="relative pt-16">
   <.flash_group flash={@flash} />
-  <AlgoraWeb.Components.Header.header />
-  {@inner_content}
-  <AlgoraWeb.Components.Footer.footer />
+  <%= if Algora.Bone.only?() do %>
+    <header class="absolute inset-x-0 top-0">
+      <nav class="mx-auto flex max-w-7xl items-center gap-6 p-4 sm:px-6 lg:px-8" aria-label="Menu">
+        <.link navigate={~p"/projects"}><.wordmark class="h-6 w-auto text-white" /></.link>
+        <.link
+          :for={
+            {path, label} <- [
+              {~p"/projects", "Projects"},
+              {~p"/bounties", "Bounties"},
+              {~p"/leaderboard", "Leaderboard"}
+            ]
+          }
+          navigate={path}
+          class="text-sm font-semibold text-gray-300 hover:text-white"
+        >
+          {label}
+        </.link>
+      </nav>
+    </header>
+    {@inner_content}
+  <% else %>
+    <AlgoraWeb.Components.Header.header />
+    {@inner_content}
+    <AlgoraWeb.Components.Footer.footer />
+  <% end %>
 </div>
 
 <div :if={assigns[:screenshot?]} class="relative">

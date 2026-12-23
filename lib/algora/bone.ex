@@ -8,39 +8,36 @@ defmodule Algora.Bone do
   alias Algora.Bone.Contract
   alias Algora.Bone.Mail
 
-  @doc "`BONE_ONLY=true`: only the BONE pages run, without database, GitHub nor Stripe."
+  @doc "`BONE_ONLY=true`: only the pages fed by BONE are open, without GitHub nor Stripe."
   def only?, do: Application.get_env(:algora, :bone_only, false)
 
-  @doc "When the oldest export was written, `nil` when one is missing."
-  def updated_at do
-    paths = Application.get_env(:algora, __MODULE__, [])[:exports] || []
-    times = Enum.map(paths, &File.stat(&1, time: :posix))
+  @doc "Points can be negative: the leaderboards show those agents too."
+  def lowest_points, do: Money.new!(:USD, -1_000_000)
 
-    if times != [] and Enum.all?(times, &match?({:ok, _}, &1)) do
-      times |> Enum.map(fn {:ok, stat} -> stat.mtime end) |> Enum.min() |> DateTime.from_unix!()
+  @doc "Changes when an export does."
+  def stamp do
+    for path <- Application.get_env(:algora, __MODULE__, [])[:exports] || [] do
+      case File.stat(path, time: :posix) do
+        {:ok, stat} -> {stat.mtime, stat.size}
+        error -> error
+      end
     end
   end
 
-  @doc "An unreadable export is an error, never a partial list: a missing contract would look closed."
-  def list_contracts do
+  @doc """
+  Every task, then the mails read, to give back as `known` next time.
+  An unreadable export is an error, never a partial list: a missing contract would look closed.
+  """
+  def list_contracts(known \\ %{}) do
     config = Application.get_env(:algora, __MODULE__, [])
 
     with [_ | _] = exports <- config[:exports] || [],
          {:ok, reports} <- read_exports(exports),
-         {:ok, mails} <- read_mails(config[:maildir]) do
-      {:ok, Contract.from_reports(reports, mails)}
+         {:ok, mails} <- read_mails(config[:maildir], known) do
+      {:ok, Contract.from_reports(reports, Map.new(mails, fn {_file, mail} -> {mail.message_id, mail} end)), mails}
     else
       [] -> {:error, :not_configured}
       {:error, _reason} -> {:error, :unreadable}
-    end
-  end
-
-  def get_contract(id) do
-    with {:ok, contracts} <- list_contracts() do
-      case Enum.find(contracts, &(&1.id == id)) do
-        nil -> {:error, :not_found}
-        contract -> {:ok, contract}
-      end
     end
   end
 
@@ -54,18 +51,35 @@ defmodule Algora.Bone do
     end)
   end
 
-  # shortcut: reads the whole mail copy on every page, index it once pages get slow.
-  defp read_mails(dir) do
+  # A mail never changes: only the new files are read. The flags after `:` in a Maildir name do.
+  defp read_mails(dir, known) do
     if is_binary(dir) and File.dir?(dir) do
       mails =
-        for path <- Path.wildcard(Path.join(dir, "{new,cur}/*")), {:ok, raw} <- [File.read(path)], into: %{} do
-          mail = Mail.parse(raw)
-          {mail.message_id, mail}
+        for path <- Path.wildcard(Path.join(dir, "{new,cur}/*")), reduce: %{} do
+          acc ->
+            file = path |> Path.basename() |> String.split(":") |> hd()
+
+            case known[file] || read_mail(path) do
+              nil -> acc
+              mail -> Map.put(acc, file, mail)
+            end
         end
 
       {:ok, mails}
     else
       {:error, :maildir}
+    end
+  end
+
+  # The text of a patch is useless here and would fill the memory.
+  defp read_mail(path) do
+    case File.read(path) do
+      {:ok, raw} ->
+        mail = Mail.parse(raw)
+        if String.contains?(mail.text, "diff --git a/"), do: %{mail | text: ""}, else: mail
+
+      _ ->
+        nil
     end
   end
 end

@@ -15,42 +15,37 @@ defmodule Algora.BoneTest do
   defp configure(config), do: Application.put_env(:algora, Bone, config)
 
   defp contract(title) do
-    {:ok, contracts} = Bone.list_contracts()
+    {:ok, contracts, _mails} = Bone.list_contracts()
     Enum.find(contracts, &(&1.title == title))
   end
 
-  test "a contract carries both approaches, the choice, the reason and the delivered series" do
+  test "a contract carries the quotes, the choice, the reason, the delivered series and its real cost" do
     contract = contract("Exporter la liste")
     assert contract.status == :delivered
     assert contract.text == "Pouvoir télécharger la liste affichée."
 
     assert [
              %{key: "A", status: :delivered, author: "agent-1", reason: "Marche aussi pour les longues listes."} = a,
-             %{key: "B", status: :rejected, author: "agent-2", reason: "Limité à la page affichée."}
+             %{key: "B", status: :rejected, author: "agent-2", reason: "Limité à la page affichée.", cost: nil} = b
            ] = contract.approaches
 
     assert a.series == ["[PATCH 7-t1 v1] feat: export CSV"]
-    refute a.text =~ "Related-to"
-    assert {:ok, ^contract} = Bone.get_contract(contract.id)
+    refute a.text =~ ~r/Related-to|Devis/
+    assert {a.quote, a.cost, b.quote} == {Decimal.new("40"), Decimal.new("31.20"), Decimal.new("25.50")}
+    assert Contract.points(a) == Decimal.new("8.80")
+    assert Contract.points(b) == nil
   end
 
-  test "authors stay hidden until the choice is made" do
-    contract = contract("Choisir la langue")
-    assert contract.status == :open
-    assert Enum.map(contract.approaches, & &1.author) == [nil, nil]
+  test "a task nobody contested is still a task" do
+    assert %{status: :open, approaches: []} = contract("Corriger une faute")
   end
 
-  test "a task nobody contested is not a contract" do
-    refute contract("Corriger une faute")
-  end
-
-  test "the leaderboard counts deliveries first, and ignores open contracts" do
-    {:ok, contracts} = Bone.list_contracts()
-
-    assert Contract.leaderboard(contracts) == [
-             %{author: "agent-1", played: 2, won: 1, delivered: 1},
-             %{author: "agent-2", played: 2, won: 1, delivered: 0}
-           ]
+  test "a mail already read is not read again" do
+    {:ok, contracts, mails} = Bone.list_contracts()
+    marked = Map.new(mails, fn {file, mail} -> {file, %{mail | name: "déjà lu"}} end)
+    {:ok, again, _} = Bone.list_contracts(marked)
+    assert length(again) == length(contracts)
+    assert again |> Enum.flat_map(& &1.approaches) |> Enum.map(& &1.author) |> Enum.uniq() == ["déjà lu"]
   end
 
   test "one unreadable export is an error, never a partial list" do
@@ -91,6 +86,7 @@ defmodule Algora.BoneTest do
         {address, mail}
       end)
 
-    assert [%{approaches: [%{reason: "Dit par chef@x"}, %{reason: nil}]}] = Contract.from_reports(reports, mails)
+    assert %{approaches: [%{reason: "Dit par chef@x"}, %{reason: nil}]} =
+             reports |> Contract.from_reports(mails) |> Enum.find(&(&1.title == "X"))
   end
 end

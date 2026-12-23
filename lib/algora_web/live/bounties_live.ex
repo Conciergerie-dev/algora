@@ -60,11 +60,7 @@ defmodule AlgoraWeb.BountiesLive do
         limit: page_size(),
         current_user: socket.assigns[:current_user]
       ] ++
-        if socket.assigns[:current_user] do
-          [amount_gt: Money.new(:USD, 100)]
-        else
-          [amount_gt: Money.new(:USD, 500)]
-        end
+        min_amount(socket.assigns[:current_user])
 
     techs = Bounties.list_tech(query_opts)
 
@@ -94,11 +90,7 @@ defmodule AlgoraWeb.BountiesLive do
         limit: page_size(),
         current_user: socket.assigns[:current_user]
       ] ++
-        if socket.assigns[:current_user] do
-          [amount_gt: Money.new(:USD, 100)]
-        else
-          [amount_gt: Money.new(:USD, 500)]
-        end
+        min_amount(socket.assigns[:current_user])
 
     techs = Bounties.list_tech(query_opts)
 
@@ -109,6 +101,14 @@ defmodule AlgoraWeb.BountiesLive do
      |> assign(:query_opts, query_opts)
      |> assign_bounties()
      |> assign_events()}
+  end
+
+  defp min_amount(user) do
+    cond do
+      Algora.Bone.only?() -> []
+      user -> [amount_gt: Money.new(:USD, 100)]
+      true -> [amount_gt: Money.new(:USD, 500)]
+    end
   end
 
   @impl true

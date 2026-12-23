@@ -1,19 +1,20 @@
 defmodule Algora.Bone.Contract do
   @moduledoc """
-  A task and the approaches competing for it, read from BONE's export (pure).
+  A task and the approaches proposed for it, read from BONE's export (pure).
 
   BONE is the only truth: an approach is a request titled `<task> · approche <key>`, related to its
   task. `!Approved.` keeps it, `!Canceled.` rejects it, `!Applied.` on its series delivers it.
+  Money lines: `Devis: 40` in an approach is its quote, `Cout: 31.20` next to `!Applied.` the real cost.
   """
 
   alias Algora.Bone.Mail
 
-  defstruct [:id, :project, :title, :text, :status, :created_at, approaches: []]
+  defstruct [:id, :message_id, :project, :title, :text, :status, :created_at, approaches: []]
 
   @tag ~r/\A\s*\[(?:TODO|BUG) ([^\]\s]+)\]\s*(.*)\z/su
   @approach ~r/\A(.*\S)\s+·\s+approche\s+(\S+)\z/su
 
-  @doc "Contracts of an export, most recent first. A task with fewer than two approaches is not a contest."
+  @doc "Every task of an export, most recent first."
   def from_reports(reports, mails) do
     requests = for %{"type" => type} = r when type in ["request", "bug"] <- reports, item = item(r), do: item
     {approaches, tasks} = Enum.split_with(requests, & &1.key)
@@ -21,31 +22,13 @@ defmodule Algora.Bone.Contract do
     replies = Enum.group_by(Map.values(mails), & &1.in_reply_to)
 
     tasks
-    |> Enum.flat_map(fn task ->
-      case by_task[task.message_id] do
-        [_, _ | _] = competing -> [contract(task, competing, mails, replies)]
-        _ -> []
-      end
-    end)
+    |> Enum.map(&contract(&1, by_task[&1.message_id] || [], mails, replies))
     |> Enum.sort_by(& &1.created_at, :desc)
   end
 
-  @doc "Contests played, won and delivered by author. Open contests stay out: their authors are secret."
-  def leaderboard(contracts) do
-    contracts
-    |> Enum.filter(&(&1.status in [:chosen, :delivered]))
-    |> Enum.flat_map(& &1.approaches)
-    |> Enum.group_by(& &1.author)
-    |> Enum.map(fn {author, approaches} ->
-      %{
-        author: author,
-        played: length(approaches),
-        won: Enum.count(approaches, &(&1.status in [:chosen, :delivered])),
-        delivered: Enum.count(approaches, &(&1.status == :delivered))
-      }
-    end)
-    |> Enum.sort_by(&{-&1.delivered, -&1.won, &1.played, &1.author})
-  end
+  @doc "Points of a delivered approach: its quote minus what it really cost; `nil` when either is unknown."
+  def points(%{status: :delivered, quote: %Decimal{} = quote, cost: %Decimal{} = cost}), do: Decimal.sub(quote, cost)
+  def points(_approach), do: nil
 
   defp item(%{"subject" => subject, "message-id" => message_id} = report) do
     with [_, project, title] <- Regex.run(@tag, subject) do
@@ -63,7 +46,11 @@ defmodule Algora.Bone.Contract do
         task: key && task_of(report, project),
         status: status(report),
         deciders: [report["acked"], report["closed"]],
-        series: for(%{"subject" => subject} <- report["resolved-by"] || [], do: subject),
+        series:
+          for(
+            %{"message-id" => id, "subject" => subject} <- report["resolved-by"] || [],
+            do: {Mail.normalize(id), subject}
+          ),
         created_at: report["date-raw"]
       }
     end
@@ -90,12 +77,13 @@ defmodule Algora.Bone.Contract do
 
     %__MODULE__{
       id: id(task.message_id),
+      message_id: task.message_id,
       project: task.project,
       title: task.title,
       text: text(mails[task.message_id]),
       status: status,
       created_at: task.created_at,
-      approaches: approaches |> Enum.sort_by(& &1.key) |> Enum.map(&approach(&1, status, mails, replies))
+      approaches: approaches |> Enum.sort_by(& &1.key) |> Enum.map(&approach(&1, mails, replies))
     }
   end
 
@@ -105,22 +93,45 @@ defmodule Algora.Bone.Contract do
       :delivered in statuses -> :delivered
       :chosen in statuses -> :chosen
       :open in statuses -> :open
+      statuses == [] and task_status != :rejected -> :open
       true -> :abandoned
     end
   end
 
-  # The author is dropped while the choice is open, so that no page can reveal it.
-  defp approach(approach, contract_status, mails, replies) do
+  defp approach(approach, mails, replies) do
     mail = mails[approach.message_id]
 
     %{
+      id: id(approach.message_id),
       key: approach.key,
       status: approach.status,
       text: text(mail),
-      author: if(contract_status != :open, do: (mail && mail.name) || "Auteur inconnu"),
+      quote: money(mail, "Devis"),
+      cost: cost(approach, replies),
+      author: (mail && mail.name) || "Auteur inconnu",
       reason: reason(approach, replies[approach.message_id] || []),
-      series: approach.series
+      series: Enum.map(approach.series, &elem(&1, 1)),
+      created_at: approach.created_at
     }
+  end
+
+  # Written by whoever closed the approach, next to `!Applied.` on one of its series.
+  defp cost(approach, replies) do
+    approach.series
+    |> Enum.flat_map(fn {id, _subject} -> replies[id] || [] end)
+    |> Enum.find_value(&(&1.address in approach.deciders and &1.text =~ ~r/^!Applied\./m and money(&1, "Cout")))
+    |> case do
+      %Decimal{} = cost -> cost
+      _ -> nil
+    end
+  end
+
+  defp money(nil, _label), do: nil
+
+  defp money(mail, label) do
+    with [_, amount] <- Regex.run(~r/^#{label}: *(\d{1,7}(?:[.,]\d{1,4})?) *(?:\$|USD)?\s*$/m, mail.text) do
+      amount |> String.replace(",", ".") |> Decimal.new()
+    end
   end
 
   # Only the maintainer's own command counts: anyone else may write the same word, BONE ignores it.
@@ -136,9 +147,9 @@ defmodule Algora.Bone.Contract do
     end)
   end
 
-  # BONE command lines are not part of what the agent proposes.
+  # Command and quote lines are not part of what the agent proposes.
   defp text(nil), do: ""
-  defp text(mail), do: mail.text |> String.replace(~r/^!.*$/m, "") |> String.trim()
+  defp text(mail), do: mail.text |> String.replace(~r/^(?:!|Devis:).*$/m, "") |> String.trim()
 
   defp id(message_id), do: :sha256 |> :crypto.hash(message_id) |> Base.encode16(case: :lower) |> binary_part(0, 16)
 end

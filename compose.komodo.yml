@@ -1,8 +1,9 @@
 # Deployment by Komodo (Conciergerie, infra repo): the stack "algora" builds this fork on the server.
 #
-# Read-only pages over BONE: no database, no GitHub, no Stripe, and every other route answers 404.
+# Algora's pages fed by BONE: no GitHub, no Stripe, and every other route answers 404. The database is
+# only a copy built from BONE: no backup needed, it can be deleted at any time.
 # From the stack environment: APP_HOST (public hostname), APP_ROUTER (Traefik router and image name),
-# SECRET_KEY_BASE (openssl rand -base64 48), BONE_DIR (BONE's directory on the server, readable by uid 65534).
+# SECRET_KEY_BASE (openssl rand -base64 48), DB_PASSWORD (openssl rand -hex 24), BONE_DIR (BONE's directory on the server, readable by uid 65534).
 
 services:
   app:
@@ -13,18 +14,26 @@ services:
     # Built on the server, never pulled.
     pull_policy: build
     restart: unless-stopped
+    command: ["sh", "-c", "/app/bin/migrate && exec /app/bin/server"]
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
+      DATABASE_URL: postgresql://algora:${DB_PASSWORD:?}@db/algora
       PHX_HOST: ${APP_HOST:?}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE:?}
       BONE_ONLY: "true"
       # One reports/all.json per BONE source, separated by commas.
       BONE_EXPORTS: ${BONE_EXPORTS:-/bone/site/public/jarvis/reports/all.json}
       BONE_MAILDIR: /bone/maildir
+      # Names of the projects: 7=Site web,9=Outils
+      BONE_PROJECTS: ${BONE_PROJECTS:-}
       ERL_FLAGS: "+S 2:2"
     volumes:
       - ${BONE_DIR:?}:/bone:ro
     networks:
       - proxy
+      - internal
     read_only: true
     tmpfs:
       - /tmp
@@ -51,6 +60,27 @@ services:
       - traefik.http.routers.${APP_ROUTER}-http.middlewares=redirect-to-https@docker
       - traefik.http.services.${APP_ROUTER}.loadbalancer.server.port=4000
 
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: algora
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: algora
+    volumes:
+      - db:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U algora"]
+      interval: 5s
+      retries: 20
+
+volumes:
+  db:
+
 networks:
+  internal:
+    internal: true
   proxy:
     external: true

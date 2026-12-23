@@ -10,16 +10,19 @@ defmodule AlgoraWeb.Plugs.BoneOnlyPlug do
   def init(opts), do: opts
 
   def call(conn, _opts) do
-    if Algora.Bone.only?() and not allowed?(conn), do: conn |> send_resp(404, "Not found") |> halt(), else: conn
+    cond do
+      not Algora.Bone.only?() -> conn
+      conn.method == "GET" and conn.path_info == [] -> conn |> Phoenix.Controller.redirect(to: "/projects") |> halt()
+      allowed?(conn) -> conn
+      true -> conn |> send_resp(404, "Not found") |> halt()
+    end
   end
 
   defp allowed?(%{method: method, path_info: path}) when method in ["GET", "HEAD"], do: page?(path)
   defp allowed?(_conn), do: false
 
-  defp page?([]), do: true
-  defp page?(["contrats"]), do: true
-  defp page?(["contrats", _id]), do: true
-  defp page?(["classement"]), do: true
-  defp page?(["health"]), do: true
+  defp page?([page]), do: page in ~w(projects bounties leaderboard health)
+  defp page?([_org, page]), do: page in ~w(home bounties leaderboard team profile)
+  defp page?([_org, "bounties", "bone-bounty-" <> _]), do: true
   defp page?(_path), do: false
 end
