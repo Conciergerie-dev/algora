@@ -1,0 +1,15 @@
+List-Id: <reste.bone.jarvis>
+From: "cc-mac-a" <moi@example.org>
+To: moi+bone-reste@example.org
+Subject: [PATCH 7-t1 v1] feat: export CSV
+Date: Tue, 22 Dec 2026 08:04:00 +0000
+Message-ID: <t1as@x.org>
+In-Reply-To: <t1a@x.org>
+References: <t1a@x.org>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+LS0tCiBhLmV4IHwgMSArCiAxIGZpbGUgY2hhbmdlZCwgMSBpbnNlcnRpb24oKykKCmRpZmYgLS1n
+aXQgYS9hLmV4IGIvYS5leAppbmRleCAxMTExMTExLi4yMjIyMjIyIDEwMDY0NAotLS0gYS9hLmV4
+CisrKyBiL2EuZXgKQEAgLTEgKzEsMiBAQAogYQorYgotLSAKMi41MC4wCg==

@@ -35,6 +35,10 @@ decode_csv = fn key -> case System.get_env(key) do
   val -> String.split(val, ",", trim: true)
 end end
 
+config :algora, Algora.Bone,
+  exports: decode_csv.("BONE_EXPORTS"),
+  maildir: System.get_env("BONE_MAILDIR")
+
 config :algora,
   redirects: decode_json_list.("REDIRECTS_JSON"),
   subdomain_aliases: decode_json_map.("SUBDOMAIN_ALIASES_JSON"),
