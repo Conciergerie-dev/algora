@@ -31,10 +31,11 @@ services:
       BONE_PROJECTS: ${BONE_PROJECTS:-}
       # The one address that may sign in (code by mail) and choose an approach.
       BONE_CHOOSER: ${BONE_CHOOSER:-}
-      # Scaleway Transactional Email, for that code.
+      # The mail server for that code, on port 465.
       MAIL_FROM: ${MAIL_FROM:-}
-      SCW_TEM_PROJECT_ID: ${SCW_TEM_PROJECT_ID:-}
-      SCW_TEM_SECRET_KEY: ${SCW_TEM_SECRET_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       ERL_FLAGS: "+S 2:2"
     volumes:
       - ${BONE_DIR:?}:/bone:ro

@@ -86,12 +86,30 @@ if config_env() == :prod and bone_only? do
   config :algora, :local_store, ttl: 3600, salt: "algora-local-store"
 
   # Without the mail settings the pages still work, only the login code cannot be sent.
-  config :algora, Algora.Mailer,
-    adapter: Swoosh.Adapters.Scaleway,
-    project_id: System.get_env("SCW_TEM_PROJECT_ID", ""),
-    secret_key: System.get_env("SCW_TEM_SECRET_KEY", "")
+  smtp_host = System.get_env("SMTP_HOST", "")
 
-  config :swoosh, api_client: Swoosh.ApiClient.Finch, finch_name: Algora.Finch
+  # TLS from the start (port 465), with the server's certificate and name checked.
+  config :algora, Algora.Mailer,
+    adapter: Swoosh.Adapters.SMTP,
+    relay: smtp_host,
+    port: 465,
+    ssl: true,
+    tls: :never,
+    auth: :always,
+    username: System.get_env("SMTP_USERNAME", ""),
+    password: System.get_env("SMTP_PASSWORD", ""),
+    retries: 0,
+    no_mx_lookups: true,
+    sockopts: [
+      verify: :verify_peer,
+      cacerts: :public_key.cacerts_get(),
+      server_name_indication: String.to_charlist(smtp_host),
+      customize_hostname_check: [match_fun: :public_key.pkix_verify_hostname_match_fun(:https)],
+      depth: 5
+    ]
+
+  # The container is read-only: the time zones are those of the image.
+  config :tzdata, :autoupdate, :disabled
 end
 
 if config_env() == :prod and not bone_only? do

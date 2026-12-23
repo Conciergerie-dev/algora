@@ -60,6 +60,7 @@ defmodule Algora.MixProject do
       {:tailwind, "~> 0.2", runtime: Mix.env() == :dev},
       {:tabler_icons, github: "algora-io/icons", sparse: "icons", app: false, compile: false, depth: 1},
       {:swoosh, "~> 1.5"},
+      {:gen_smtp, "~> 1.2"},
       {:finch, "~> 0.13"},
       {:httpoison, "~> 2.2"},
       {:req, "~> 0.5"},

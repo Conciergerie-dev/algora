@@ -23,8 +23,7 @@ defmodule Algora.Application do
 
   defp bone_children do
     [
-      # The login code: its mail and its attempts.
-      {Finch, name: Algora.Finch},
+      # Counts the attempts at the login code.
       Algora.RateLimit,
       AlgoraWeb.Telemetry,
       Algora.Repo,
