@@ -10,7 +10,7 @@ defmodule Algora.Bone.Contract do
 
   alias Algora.Bone.Mail
 
-  defstruct [:id, :message_id, :project, :title, :text, :status, :created_at, approaches: []]
+  defstruct [:id, :message_id, :project, :title, :text, :status, :state, :created_at, approaches: []]
 
   @tag ~r/\A\s*\[(?:TODO|BUG) ([^\]\s]+)\]\s*(.*)\z/su
   @spec_line ~r/^Spec v(\d{1,4})[ \t]*(?:\n|\z)/m
@@ -47,6 +47,7 @@ defmodule Algora.Bone.Contract do
         key: key,
         task: key && task_of(report, project),
         status: status(report),
+        state: state(report),
         deciders: [report["acked"], report["closed"]],
         series:
           for(
@@ -74,6 +75,13 @@ defmodule Algora.Bone.Contract do
   defp status(%{"acked" => _}), do: :chosen
   defp status(_report), do: :open
 
+  # Where the task itself stands, approaches or not. Every field is absent when empty.
+  defp state(%{"closed" => _, "close-reason" => "resolved"}), do: "done"
+  defp state(%{"closed" => _}), do: "canceled"
+  defp state(%{"owned" => _}), do: "started"
+  defp state(%{"acked" => _}), do: "ready"
+  defp state(_report), do: "draft"
+
   defp contract(task, approaches, mails, replies) do
     status = contract_status(task.status, Enum.map(approaches, & &1.status))
 
@@ -84,6 +92,7 @@ defmodule Algora.Bone.Contract do
       title: task.title,
       text: current_text(mails[task.message_id], replies),
       status: status,
+      state: task.state,
       created_at: task.created_at,
       approaches: approaches |> Enum.sort_by(& &1.key) |> Enum.map(&approach(&1, mails, replies))
     }

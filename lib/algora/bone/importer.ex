@@ -2,12 +2,15 @@ defmodule Algora.Bone.Importer do
   @moduledoc """
   Writes BONE's tasks into Algora's own tables, in place of GitHub's webhooks: project -> organization,
   task -> ticket, best quote -> bounty, agent -> developer, approach -> attempt and chat message,
-  series -> claim, points -> transaction.
+  series -> claim, points -> transaction. A task without a quote has no bounty, so no weight in the
+  lists, the totals nor the points: `AlgoraWeb.BountyLive` shows its ticket at the same address.
 
   BONE stays the only truth: every id derives from it, so two servers build the same rows, and the
   database can be emptied at any time. Runs again when an export changes.
   """
   use GenServer
+
+  import Ecto.Query
 
   alias Algora.Accounts.User
   alias Algora.Bone
@@ -79,6 +82,9 @@ defmodule Algora.Bone.Importer do
   @order [User, Ticket, Bounty, Thread, Participant, Message, Attempt, Claim, Transaction]
 
   defp write(rows) do
+    # A new project name may be an address held until now by an agent: all are given back first.
+    Repo.update_all(from(u in ours(User), update: [set: [handle: u.id]]), [])
+
     # `Enum.chunk_every`: PostgreSQL allows 65,535 values per query.
     for schema <- @order, chunk <- Enum.chunk_every(rows[schema] || [], 500) do
       fields = chunk |> Enum.flat_map(&Map.keys/1) |> Enum.uniq()
@@ -93,11 +99,8 @@ defmodule Algora.Bone.Importer do
   end
 
   # Only rows of ours: the id prefix says so.
-  defp stale(schema, ids) do
-    import Ecto.Query
-
-    from r in schema, where: like(r.id, "bone-%"), where: r.id not in ^ids
-  end
+  defp stale(schema, ids), do: from(r in ours(schema), where: r.id not in ^ids)
+  defp ours(schema), do: from(r in schema, where: like(r.id, "bone-%"))
 
   @doc "Rows by schema, from the tasks (pure)."
   def rows(contracts, names \\ %{}) do
@@ -109,7 +112,9 @@ defmodule Algora.Bone.Importer do
 
     projects = contracts |> Enum.map(& &1.project) |> Enum.uniq() |> Enum.flat_map(&project(&1, names))
     authors = for c <- contracts, a <- c.approaches, uniq: true, do: a.author
-    people = for name <- Enum.uniq([@decider | authors]), do: {User, person(name)}
+    # Projects and people share one space of addresses: a project keeps its name.
+    taken = for {User, org} <- projects, do: org.handle
+    people = for name <- Enum.uniq([@decider | authors]), do: {User, person(name, taken)}
 
     (projects ++ people ++ Enum.flat_map(numbered, fn {task, number} -> task(task, number, names) end))
     |> Enum.uniq_by(fn {schema, row} -> {schema, row.id} end)
@@ -137,7 +142,7 @@ defmodule Algora.Bone.Importer do
     ]
   end
 
-  defp person(name) do
+  defp person(name, taken) do
     slug = slug(name)
 
     stamped(~U[2026-01-01 00:00:00.000000Z], %{
@@ -145,7 +150,7 @@ defmodule Algora.Bone.Importer do
       type: :individual,
       provider: "bone",
       provider_id: "person:#{slug}",
-      handle: slug,
+      handle: if(slug in taken, do: slug <> "-agent", else: slug),
       display_name: name,
       avatar_url: avatar(name)
     })
@@ -174,17 +179,25 @@ defmodule Algora.Bone.Importer do
         id: ids.ticket,
         provider: "bone",
         provider_id: task.message_id,
-        provider_meta: meta(task),
+        provider_meta: Map.put(meta(task), "state", task.state),
         type: :issue,
         title: task.title,
         description: task.text,
         number: number,
         url: url,
-        state: if(task.status in [:open, :chosen], do: :open, else: :closed)
+        state: if(task.status in [:open, :chosen] and task.state not in ~w(done canceled), do: :open, else: :closed)
       })
 
     [{Ticket, ticket} | bounty(task, amount(task.approaches), ids, url, at)]
   end
+
+  @doc "The ticket shown at a bounty's address while the task has no quote."
+  def ticket_without_bounty("bone-bounty-" <> id, org) do
+    ticket = Repo.get(Ticket, "bone-ticket-" <> id)
+    if ticket && ticket.url == "/#{org.handle}/bounties/bone-bounty-#{id}", do: ticket
+  end
+
+  def ticket_without_bounty(_id, _org), do: nil
 
   # What the page needs to offer the choice, while BONE has none.
   defp meta(%{status: :open, approaches: [_, _ | _] = approaches}) do

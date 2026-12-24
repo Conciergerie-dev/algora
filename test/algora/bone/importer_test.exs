@@ -5,6 +5,7 @@ defmodule Algora.Bone.ImporterTest do
   import Phoenix.LiveViewTest
 
   alias Algora.Accounts
+  alias Algora.Accounts.User
   alias Algora.Bone.Contract
   alias Algora.Bone.Importer
   alias Algora.Bounties.Bounty
@@ -74,6 +75,101 @@ defmodule Algora.Bone.ImporterTest do
     end
   end
 
+  test "a task without a quote has its page, at the address it keeps, and weighs nothing", %{conn: conn} do
+    {:ok, _, _} = Importer.run()
+    ticket = Repo.get_by!(Ticket, title: "Corriger une faute")
+    assert bounty("Corriger une faute") == nil
+
+    {:ok, view, html} = live(conn, ticket.url)
+    assert has_element?(view, "#no-quote", "Pas encore de devis")
+    assert has_element?(view, "#task-state", "à préciser")
+    assert html =~ "Corriger une faute"
+    refute html =~ "$0"
+    # A tag in a task is text, not HTML.
+    Repo.update!(Ecto.Changeset.change(ticket, description: "Lire `/<a>` et /<projet>/x <script>alert(1)</script>"))
+    {:ok, _view, html} = live(conn, ticket.url)
+    assert html =~ "/&lt;projet&gt;/x"
+    refute html =~ "<script>alert"
+
+    # Nothing to do on it, even with a forged event.
+    render_hook(view, "reward", %{})
+    render_hook(view, "choose", %{"choice" => %{"approach" => "x"}})
+
+    for path <- ["/bounties", "/projet-9/bounties", "/projet-9/home"] do
+      {:ok, _view, html} = live(conn, path)
+      refute html =~ "Corriger une faute", path
+    end
+
+    # Another project's address, or an unknown task.
+    "/projet-9/" <> rest = ticket.url
+    assert_raise Ecto.NoResultsError, fn -> live(conn, "/site-web/" <> rest) end
+    assert_raise Ecto.NoResultsError, fn -> live(conn, "/projet-9/bounties/bone-bounty-0000000000000000") end
+  end
+
+  test "a quote that comes later keeps the address" do
+    task = %Contract{
+      id: "t",
+      message_id: "t@x",
+      project: "9",
+      title: "T",
+      text: "",
+      status: :open,
+      state: "draft",
+      created_at: "2026-12-22T08:00:00Z",
+      approaches: []
+    }
+
+    approach = %{
+      id: "a",
+      message_id: "a@x",
+      key: "A",
+      status: :open,
+      text: "",
+      quote: Decimal.new(10),
+      cost: nil,
+      author: "agent-1",
+      reason: nil,
+      series: [],
+      created_at: "2026-12-22T09:00:00Z"
+    }
+
+    before = Importer.rows([task])
+    quoted = Importer.rows([%{task | approaches: [approach]}])
+    assert before[Bounty] == nil
+    assert [%{url: url}] = before[Ticket]
+    assert [%{url: ^url}] = quoted[Ticket]
+    assert [%{id: id}] = quoted[Bounty]
+    assert url == "/projet-9/bounties/#{id}"
+  end
+
+  test "a project named as an agent keeps its address, and the import goes through" do
+    # The agents hold these addresses until the projects get their names.
+    assert {:ok, 4, _} = Importer.run()
+    assert %{type: :individual} = Repo.get_by!(User, handle: "jarvis")
+    config = Application.get_env(:algora, Algora.Bone)
+    Application.put_env(:algora, Algora.Bone, Keyword.put(config, :projects, %{"7" => "Jarvis", "9" => "Agent 1"}))
+    assert {:ok, 4, _} = Importer.run()
+    assert %{type: :organization} = Repo.get_by!(User, handle: "jarvis")
+    assert %{type: :organization} = Repo.get_by!(User, handle: "agent-1")
+    assert %{type: :individual, display_name: "Jarvis"} = Repo.get_by!(User, handle: "jarvis-agent")
+  end
+
+  test "the state of a task is BONE's, and a closed one is no longer open" do
+    report = &Map.merge(%{"type" => "request", "subject" => "[TODO 9] T", "message-id" => "<t@x>"}, &1)
+
+    for {fields, state, ticket} <- [
+          {%{}, "draft", :open},
+          {%{"acked" => "j@x"}, "ready", :open},
+          {%{"acked" => "j@x", "owned" => "j@x"}, "started", :open},
+          {%{"acked" => "j@x", "closed" => "j@x", "close-reason" => "resolved"}, "done", :closed},
+          {%{"closed" => "j@x", "close-reason" => "resolved"}, "done", :closed},
+          {%{"closed" => "j@x", "close-reason" => "canceled"}, "canceled", :closed}
+        ] do
+      assert [%{state: ^state} = task] = Contract.from_reports([report.(fields)], %{})
+      assert [%{state: ^ticket, provider_meta: %{"state" => ^state}}] = Importer.rows([task])[Ticket]
+    end
+  end
+
   test "importing twice changes nothing" do
     {:ok, _, _} = Importer.run()
     before = dump()
@@ -129,7 +225,7 @@ defmodule Algora.Bone.ImporterTest do
     rows = Importer.rows([task])
     assert [%{status: :active}] = rows[Algora.Bounties.Attempt]
 
-    for schema <- [Algora.Accounts.User, Ticket, Bounty], do: Repo.insert_all(schema, rows[schema])
+    for schema <- [User, Ticket, Bounty], do: Repo.insert_all(schema, rows[schema])
     Repo.insert_all(Claim, rows[Claim])
     Repo.insert_all(Transaction, rows[Transaction])
 

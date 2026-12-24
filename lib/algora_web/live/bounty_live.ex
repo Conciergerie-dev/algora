@@ -8,6 +8,7 @@ defmodule AlgoraWeb.BountyLive do
   alias Algora.Accounts
   alias Algora.Accounts.User
   alias Algora.Bone
+  alias Algora.Bone.Importer
   alias Algora.Bounties
   alias Algora.Bounties.Bounty
   alias Algora.Bounties.LineItem
@@ -66,28 +67,10 @@ defmodule AlgoraWeb.BountyLive do
 
   @impl true
   def mount(%{"id" => bounty_id}, _session, socket) do
-    bounty =
-      Bounty
-      |> Repo.get!(bounty_id)
-      |> Repo.preload([:owner, :creator, :transactions, ticket: [repository: [:user]]])
-
-    {host, ticket_ref} =
-      if bounty.ticket.repository do
-        {bounty.ticket.repository.user,
-         %{
-           owner: bounty.ticket.repository.user.provider_login,
-           repo: bounty.ticket.repository.name,
-           number: bounty.ticket.number
-         }}
-      else
-        {bounty.owner, nil}
-      end
-
-    socket
-    |> assign(:bounty, bounty)
-    |> assign(:ticket_ref, ticket_ref)
-    |> assign(:host, host)
-    |> on_mount(bounty)
+    case Repo.get(Bounty, bounty_id) do
+      nil -> mount_task(bounty_id, socket)
+      bounty -> mount_bounty(bounty, socket)
+    end
   end
 
   @impl true
@@ -118,6 +101,45 @@ defmodule AlgoraWeb.BountyLive do
     |> on_mount(bounty)
   end
 
+  # A task of BONE without a quote yet.
+  defp mount_task(bounty_id, socket) do
+    case Importer.ticket_without_bounty(bounty_id, socket.assigns.current_org) do
+      nil ->
+        raise Ecto.NoResultsError, queryable: Bounty
+
+      ticket ->
+        {:ok,
+         socket
+         |> assign(:bounty, nil)
+         |> assign(:ticket, ticket)
+         |> assign(:host, socket.assigns.current_org)
+         |> assign(:page_title, ticket.title)
+         |> assign(:ticket_body_html, body_html(ticket))}
+    end
+  end
+
+  defp mount_bounty(bounty, socket) do
+    bounty = Repo.preload(bounty, [:owner, :creator, :transactions, ticket: [repository: [:user]]])
+
+    {host, ticket_ref} =
+      if bounty.ticket.repository do
+        {bounty.ticket.repository.user,
+         %{
+           owner: bounty.ticket.repository.user.provider_login,
+           repo: bounty.ticket.repository.name,
+           number: bounty.ticket.number
+         }}
+      else
+        {bounty.owner, nil}
+      end
+
+    socket
+    |> assign(:bounty, bounty)
+    |> assign(:ticket_ref, ticket_ref)
+    |> assign(:host, host)
+    |> on_mount(bounty)
+  end
+
   defp on_mount(socket, bounty) do
     debits = Enum.filter(bounty.transactions, &(&1.type == :debit and &1.status == :succeeded))
 
@@ -126,7 +148,7 @@ defmodule AlgoraWeb.BountyLive do
       |> Enum.map(& &1.net_amount)
       |> Enum.reduce(Money.zero(:USD, no_fraction_if_integer: true), &Money.add!(&1, &2))
 
-    ticket_body_html = Algora.Markdown.render(bounty.ticket.description)
+    ticket_body_html = body_html(bounty.ticket)
 
     reward_changeset =
       RewardBountyForm.changeset(%RewardBountyForm{}, %{
@@ -339,6 +361,47 @@ defmodule AlgoraWeb.BountyLive do
   end
 
   @impl true
+  def render(%{bounty: nil} = assigns) do
+    ~H"""
+    <div id="task-without-quote" class="p-4 space-y-4">
+      <.card>
+        <.card_content>
+          <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <.avatar class="h-12 w-12 sm:h-20 sm:w-20 rounded-lg sm:rounded-2xl">
+                <.avatar_image src={@host.avatar_url} />
+                <.avatar_fallback>{Util.initials(User.handle(@host))}</.avatar_fallback>
+              </.avatar>
+              <div>
+                <h1 class="text-xl sm:text-3xl font-semibold text-foreground/90">{@ticket.title}</h1>
+                <p class="text-base sm:text-xl font-medium text-muted-foreground">
+                  {@host.name} · <span id="task-state">{task_state(@ticket)}</span>
+                </p>
+              </div>
+            </div>
+            <p id="no-quote" class="text-lg text-muted-foreground whitespace-nowrap">
+              Pas encore de devis
+            </p>
+          </div>
+        </.card_content>
+      </.card>
+      <.card>
+        <.card_header>
+          <.card_title>Description</.card_title>
+        </.card_header>
+        <.card_content>
+          <div :if={@ticket.description not in [nil, ""]} class="prose prose-invert">
+            {Phoenix.HTML.raw(@ticket_body_html)}
+          </div>
+          <p :if={@ticket.description in [nil, ""]} class="text-muted-foreground">
+            Aucune description
+          </p>
+        </.card_content>
+      </.card>
+    </div>
+    """
+  end
+
   def render(assigns) do
     ~H"""
     <div class={classes(["xl:flex p-4", if(!@current_user, do: "pb-16 xl:pb-24")])}>
@@ -933,5 +996,21 @@ defmodule AlgoraWeb.BountyLive do
       end)
 
     assign(socket, :exclusives, exclusives)
+  end
+
+  # The text of a task is not HTML: `<name>` is shown, not taken for a tag and lost.
+  defp body_html(%{provider: "bone"} = ticket),
+    do: Algora.Markdown.render(ticket.description, render: [github_pre_lang: true, escape: true])
+
+  defp body_html(ticket), do: Algora.Markdown.render(ticket.description)
+
+  defp task_state(%{provider_meta: meta}) do
+    case meta["state"] do
+      "done" -> "terminée"
+      "canceled" -> "annulée"
+      "started" -> "en cours"
+      "ready" -> "prête"
+      _ -> "à préciser"
+    end
   end
 end
