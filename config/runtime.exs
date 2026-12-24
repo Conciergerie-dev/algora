@@ -42,17 +42,10 @@ decode_csv = fn key ->
 end
 
 config :algora, Algora.Bone,
-  exports: decode_csv.("BONE_EXPORTS"),
-  maildir: System.get_env("BONE_MAILDIR"),
   # The one address that may sign in and choose an approach
   chooser: System.get_env("BONE_CHOOSER"),
-  # What Jarvis shows to read the choices (32 characters or more); without it, nobody can
-  choices_token: System.get_env("BONE_CHOICES_TOKEN"),
-  # "7=Site web,9=Outils": the names of the projects
-  projects:
-    "BONE_PROJECTS"
-    |> decode_csv.()
-    |> Map.new(&(&1 |> String.split("=", parts: 2) |> List.to_tuple()))
+  # What Jarvis shows to send its tasks and read the choices (32 characters or more); without it, nobody can
+  token: System.get_env("BONE_TOKEN")
 
 config :algora,
   redirects: decode_json_list.("REDIRECTS_JSON"),

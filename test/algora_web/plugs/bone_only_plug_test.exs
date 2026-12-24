@@ -12,13 +12,7 @@ defmodule AlgoraWeb.Plugs.BoneOnlyPlugTest do
   end
 
   test "the bounty list has no minimum amount", %{conn: conn} do
-    Application.put_env(:algora, Algora.Bone,
-      exports: ["test/support/fixtures/bone/all.json"],
-      maildir: "test/support/fixtures/bone/maildir"
-    )
-
-    on_exit(fn -> Application.delete_env(:algora, Algora.Bone) end)
-    {:ok, _, _} = Algora.Bone.Importer.run()
+    {:ok, _} = Algora.BoneFixtures.send_state()
     assert conn |> get("/bounties") |> html_response(200) =~ "Choisir la langue"
   end
 

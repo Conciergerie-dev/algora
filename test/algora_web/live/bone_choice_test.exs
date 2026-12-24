@@ -1,20 +1,20 @@
 defmodule AlgoraWeb.BoneChoiceTest do
   use AlgoraWeb.ConnCase, async: false
 
+  import Algora.BoneFixtures
   import Phoenix.LiveViewTest
 
   alias Algora.Accounts.User
   alias Algora.Bone
   alias Algora.Bone.Choice
-  alias Algora.Bone.Importer
   alias Algora.Repo
   alias Algora.Workspace.Ticket
 
-  @fixtures "test/support/fixtures/bone"
   @chooser "chef@example.org"
+  @token String.duplicate("a", 32)
 
   setup do
-    configure("#{@fixtures}/all.json")
+    Application.put_env(:algora, Bone, chooser: @chooser)
     Application.put_env(:algora, :bone_only, true)
     Application.put_env(:algora, :bone_mail_from, "algora@example.org")
 
@@ -23,12 +23,8 @@ defmodule AlgoraWeb.BoneChoiceTest do
       Application.put_env(:algora, :bone_only, false)
     end)
 
-    {:ok, _, _} = Importer.run()
+    {:ok, _} = send_state()
     :ok
-  end
-
-  defp configure(export) do
-    Application.put_env(:algora, Bone, exports: [export], maildir: "#{@fixtures}/maildir", chooser: @chooser)
   end
 
   defp path(title) do
@@ -75,7 +71,7 @@ defmodule AlgoraWeb.BoneChoiceTest do
              Repo.all(Choice)
 
     # Kept across an import and a new visit.
-    {:ok, _, _} = Importer.run()
+    {:ok, _} = send_state()
     {:ok, view, _} = live(conn, path("Choisir la langue"))
     assert has_element?(view, "#choice-pending", "Approche B")
   end
@@ -83,8 +79,8 @@ defmodule AlgoraWeb.BoneChoiceTest do
   test "every open page also works once signed in", %{conn: conn} do
     conn = sign_in(conn)
 
-    for path <- ~w(/projects /bounties /leaderboard /auth/login /projet-7/home /projet-7/bounties
-                   /projet-7/leaderboard /projet-7/team /agent-1/profile) do
+    for path <- ~w(/projects /bounties /leaderboard /auth/login /site-web/home /site-web/bounties
+                   /site-web/leaderboard /site-web/team /agent-1/profile) do
       assert get(conn, path).status == 200, path
     end
 
@@ -123,16 +119,9 @@ defmodule AlgoraWeb.BoneChoiceTest do
     assert Repo.all(Choice) == []
 
     # BONE decides while the page is open.
-    reports = "#{@fixtures}/all.json" |> File.read!() |> Jason.decode!()
-
-    decided =
-      Enum.map(reports["reports"], &if(&1["message-id"] == "<t3a@x.org>", do: Map.put(&1, "acked", "x@x"), else: &1))
-
-    file = Path.join(System.tmp_dir!(), "bone-choice-#{System.pid()}-#{System.unique_integer([:positive])}.json")
-    File.write!(file, Jason.encode!(%{reports: decided}))
-    on_exit(fn -> File.rm(file) end)
-    configure(file)
-    {:ok, _, _} = Importer.run()
+    chosen = fn a -> if a["message_id"] == "t3a@x.org", do: %{a | "state" => "TODO"}, else: a end
+    tasks = Enum.map(state()["tasks"], &Map.update!(&1, "approaches", fn all -> Enum.map(all, chosen) end))
+    {:ok, _} = send_state(%{"tasks" => tasks})
 
     assert render_hook(view, "choose", %{"choice" => %{"approach" => "t3b@x.org"}}) =~ "déjà fait dans BONE"
     assert Repo.all(Choice) == []
@@ -140,14 +129,64 @@ defmodule AlgoraWeb.BoneChoiceTest do
     refute has_element?(view, "#choice")
   end
 
-  describe "GET /bone/choices" do
-    @token String.duplicate("a", 32)
+  describe "PUT /bone/state" do
+    defp put_state(conn, body, token \\ @token) do
+      conn
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> put("/bone/state", body)
+    end
 
+    test "takes the state, and refuses an older, empty or wrong one without touching the pages", %{conn: conn} do
+      with_token(@token)
+      renamed = Enum.map(state()["tasks"], &%{&1 | "title" => "Renommée"})
+      send = fn changes -> put_state(conn, Jason.encode!(state(changes))) end
+
+      assert %{"tasks" => 4} = json_response(send.(%{}), 200)
+      assert %{"error" => "stale"} = json_response(send.(%{"sent_at" => "2026-12-20T08:00:00Z", "tasks" => renamed}), 409)
+      [first | rest] = renamed
+
+      for wrong <- [
+            %{"tasks" => []},
+            %{"tasks" => nil},
+            %{"tasks" => [Map.delete(first, "message_id") | rest]},
+            %{"tasks" => [%{first | "state" => "?"} | rest]},
+            %{"tasks" => [%{first | "created_at" => "hier"} | rest]},
+            %{"tasks" => [first | renamed]},
+            %{"tasks" => [Map.put(first, "approaches", [%{"key" => "a"}]) | rest]},
+            %{"tasks" => ["x"]},
+            %{"projects" => nil},
+            %{"sent_at" => "demain"}
+          ] do
+        assert %{"error" => "invalid"} = json_response(send.(wrong), 422), inspect(Map.keys(wrong))
+      end
+
+      assert_raise Plug.Parsers.ParseError, fn -> put_state(conn, ~s({"tasks": [)) end
+      assert Repo.get_by(Ticket, title: "Choisir la langue")
+      refute Repo.get_by(Ticket, title: "Renommée")
+    end
+
+    test "nobody without the key, whose body is not even read", %{conn: conn} do
+      with_token(@token)
+      assert put_state(conn, "{", "wrong").status == 401
+      with_token(nil)
+      assert put_state(conn, "{").status == 404
+      assert Repo.get_by(Ticket, title: "Choisir la langue")
+    end
+
+    test "the pages say when Jarvis last wrote", %{conn: conn} do
+      {:ok, _} = send_state(%{"sent_at" => "2099-07-01T08:05:00.000000Z"})
+      {:ok, view, _} = live(conn, "/projects")
+      assert has_element?(view, "#sent-at", "À jour le 01/07 à 10:05")
+    end
+  end
+
+  describe "GET /bone/choices" do
     defp choices(conn, token), do: conn |> put_req_header("authorization", "Bearer #{token}") |> get("/bone/choices")
 
     defp with_token(token) do
       config = Application.get_env(:algora, Bone)
-      Application.put_env(:algora, Bone, Keyword.put(config, :choices_token, token))
+      Application.put_env(:algora, Bone, Keyword.put(config, :token, token))
     end
 
     test "gives Jarvis the choices BONE does not hold yet", %{conn: conn} do

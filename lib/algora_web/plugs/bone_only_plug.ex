@@ -1,6 +1,6 @@
 defmodule AlgoraWeb.Plugs.BoneOnlyPlug do
   @moduledoc """
-  With `BONE_ONLY=true`, answers 404 to everything but the pages read from BONE. An allowlist, so
+  With `BONE_ONLY=true`, answers 404 to everything but the pages fed by BONE. An allowlist, so
   that a route added upstream stays closed.
   """
   @behaviour Plug
@@ -19,6 +19,7 @@ defmodule AlgoraWeb.Plugs.BoneOnlyPlug do
   end
 
   defp allowed?(%{method: method, path_info: path}) when method in ["GET", "HEAD"], do: page?(path)
+  defp allowed?(%{method: "PUT", path_info: ["bone", "state"]}), do: true
   defp allowed?(_conn), do: false
 
   # The mailbox where dev keeps the login code. Compiled out of a release.

@@ -1,0 +1,123 @@
+{
+  "projects": {
+    "7": "Site web"
+  },
+  "sent_at": "2026-12-22T12:00:00.000000Z",
+  "tasks": [
+    {
+      "state": "DRAFT",
+      "description": "Pouvoir télécharger la liste affichée.",
+      "title": "Exporter la liste",
+      "project": "7",
+      "message_id": "t1@x.org",
+      "created_at": "2026-12-22T08:01:00Z",
+      "approaches": [
+        {
+          "reason": "Marche aussi pour les longues listes.",
+          "state": "DONE",
+          "description": "Un fichier CSV produit par le serveur.\n\nTaille prévue : 40 lignes.",
+          "author": "agent-1",
+          "key": "a",
+          "quote": "40",
+          "message_id": "t1a@x.org",
+          "created_at": "2026-12-22T08:02:00Z",
+          "cost": "31.20"
+        },
+        {
+          "reason": "Limité à la page affichée.",
+          "state": "CANCELED",
+          "description": "Un fichier produit dans le navigateur.\n\nTaille prévue : 25 lignes.",
+          "author": "agent-2",
+          "key": "b",
+          "quote": "25.50",
+          "message_id": "t1b@x.org",
+          "created_at": "2026-12-22T08:06:00Z",
+          "cost": null
+        }
+      ]
+    },
+    {
+      "state": "DRAFT",
+      "description": "Personne ne voit les échecs.",
+      "title": "Prévenir quand un import échoue",
+      "project": "7",
+      "message_id": "t2@x.org",
+      "created_at": "2026-12-22T08:08:00Z",
+      "approaches": [
+        {
+          "reason": "Trop de mails.",
+          "state": "CANCELED",
+          "description": "Un mail à chaque échec.",
+          "author": "agent-1",
+          "key": "a",
+          "quote": "12",
+          "message_id": "t2a@x.org",
+          "created_at": "2026-12-22T08:09:00Z",
+          "cost": null
+        },
+        {
+          "reason": "Une seule lecture par jour.",
+          "state": "TODO",
+          "description": "Un résumé chaque matin.",
+          "author": "agent-2",
+          "key": "b",
+          "quote": "18",
+          "message_id": "t2b@x.org",
+          "created_at": "2026-12-22T08:11:00Z",
+          "cost": null
+        }
+      ]
+    },
+    {
+      "state": "DRAFT",
+      "description": "Le site n'existe qu'en français.",
+      "title": "Choisir la langue",
+      "project": "9",
+      "message_id": "t3@x.org",
+      "created_at": "2026-12-22T08:13:00Z",
+      "approaches": [
+        {
+          "reason": null,
+          "state": "DRAFT",
+          "description": "Suivre la langue du navigateur.",
+          "author": "agent-2",
+          "key": "a",
+          "quote": "30",
+          "message_id": "t3a@x.org",
+          "created_at": "2026-12-22T08:14:00Z",
+          "cost": null
+        },
+        {
+          "reason": null,
+          "state": "DRAFT",
+          "description": "Un choix dans le menu.",
+          "author": "agent-1",
+          "key": "b",
+          "quote": "9",
+          "message_id": "t3b@x.org",
+          "created_at": "2026-12-22T08:15:00Z",
+          "cost": null
+        }
+      ]
+    },
+    {
+      "state": "DRAFT",
+      "description": "Rien à contester ici.",
+      "title": "Corriger une faute",
+      "project": "9",
+      "message_id": "t4@x.org",
+      "created_at": "2026-12-22T08:16:00Z",
+      "approaches": [],
+      "series": [
+        {
+          "message_id": "s1@x.org",
+          "version": 1
+        },
+        {
+          "message_id": "s2@x.org",
+          "version": 2
+        }
+      ]
+    }
+  ]
+}

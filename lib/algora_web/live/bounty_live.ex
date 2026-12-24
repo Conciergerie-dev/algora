@@ -376,6 +376,13 @@ defmodule AlgoraWeb.BountyLive do
                 <h1 class="text-xl sm:text-3xl font-semibold text-foreground/90">{@ticket.title}</h1>
                 <p class="text-base sm:text-xl font-medium text-muted-foreground">
                   {@host.name} · <span id="task-state">{task_state(@ticket)}</span>
+                  <span :if={@ticket.provider_meta["series"] not in [nil, []]} id="task-series">
+                    · séries {Enum.map_join(
+                      @ticket.provider_meta["series"],
+                      ", ",
+                      &"v#{&1["version"]}"
+                    )}
+                  </span>
                 </p>
               </div>
             </div>
@@ -1006,10 +1013,13 @@ defmodule AlgoraWeb.BountyLive do
 
   defp task_state(%{provider_meta: meta}) do
     case meta["state"] do
-      "done" -> "terminée"
-      "canceled" -> "annulée"
-      "started" -> "en cours"
-      "ready" -> "prête"
+      "REFINING" -> "en raffinage"
+      "TODO" -> "prête"
+      "WAITING" -> "en attente"
+      "IN_PROGRESS" -> "en cours"
+      "IN_REVIEW" -> "en revue"
+      "DONE" -> "terminée"
+      "CANCELED" -> "annulée"
       _ -> "à préciser"
     end
   end

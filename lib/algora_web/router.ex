@@ -27,6 +27,12 @@ defmodule AlgoraWeb.Router do
     plug Plug.Parsers, parsers: [:urlencoded, {:json, json_decoder: Jason}]
   end
 
+  # Jarvis: the key first, then the body.
+  pipeline :bone do
+    plug AlgoraWeb.Plugs.BoneKeyPlug
+    plug Plug.Parsers, parsers: [{:json, json_decoder: Jason}], length: 20_000_000
+  end
+
   # Legacy tRPC pipeline
   pipeline :trpc do
     plug CORSPlug, headers: ["Content-Type"]
@@ -41,7 +47,13 @@ defmodule AlgoraWeb.Router do
     forward "/ingest", AlgoraWeb.Plugs.RewriteIngestPlug, upstream: :ingest_url
 
     get "/health", AlgoraWeb.HealthController, :index
-    get "/bone/choices", AlgoraWeb.BoneChoicesController, :index
+  end
+
+  scope "/bone", AlgoraWeb do
+    pipe_through :bone
+
+    put "/state", BoneController, :receive_state, log: false
+    get "/choices", BoneController, :choices
   end
 
   scope "/", AlgoraWeb do

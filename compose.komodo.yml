@@ -1,10 +1,10 @@
 # Deployment by Komodo (Conciergerie, infra repo): the stack "algora" builds this fork on the server.
 #
-# Algora's pages fed by BONE: no GitHub, no Stripe, and every other route answers 404. The database is
-# a copy built from BONE, plus the account and the choices not yet sent to BONE: do not delete it while a
+# Algora's pages fed by Jarvis: no GitHub, no Stripe, and every other route answers 404. The database is
+# a copy of what Jarvis last sent, plus the account and the choices not yet sent to BONE: do not delete it while a
 # page says "en attente d'envoi dans BONE".
 # From the stack environment: APP_HOST (public hostname), APP_ROUTER (Traefik router and image name),
-# SECRET_KEY_BASE (openssl rand -base64 48), DB_PASSWORD (openssl rand -hex 24), BONE_DIR (BONE's directory on the server, readable by uid 65534).
+# SECRET_KEY_BASE (openssl rand -base64 48), DB_PASSWORD (openssl rand -hex 24), BONE_TOKEN (openssl rand -hex 32, the same one in Jarvis).
 
 services:
   app:
@@ -24,23 +24,16 @@ services:
       PHX_HOST: ${APP_HOST:?}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE:?}
       BONE_ONLY: "true"
-      # One reports/all.json per BONE source, separated by commas.
-      BONE_EXPORTS: ${BONE_EXPORTS:-/bone/site/public/jarvis/reports/all.json}
-      BONE_MAILDIR: /bone/maildir
-      # Names of the projects: 7=Site web,9=Outils
-      BONE_PROJECTS: ${BONE_PROJECTS:-}
       # The one address that may sign in (code by mail) and choose an approach.
       BONE_CHOOSER: ${BONE_CHOOSER:-}
-      # Shown by Jarvis to read the choices (openssl rand -hex 32). Without it, that address answers 404.
-      BONE_CHOICES_TOKEN: ${BONE_CHOICES_TOKEN:-}
+      # Shown by Jarvis to send its tasks and read the choices. Without it, both addresses answer 404.
+      BONE_TOKEN: ${BONE_TOKEN:-}
       # The mail server for that code, on port 465.
       MAIL_FROM: ${MAIL_FROM:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       ERL_FLAGS: "+S 2:2"
-    volumes:
-      - ${BONE_DIR:?}:/bone:ro
     networks:
       - proxy
       - internal
@@ -65,11 +58,11 @@ services:
       - traefik.http.routers.${APP_ROUTER}.tls.certresolver=letsencrypt
       # No page without a Voidauth session. A missing middleware disables the router, it does not open it.
       - traefik.http.routers.${APP_ROUTER}.middlewares=voidauth@docker
-      # The one address without Voidauth: the choices, for Jarvis, which shows BONE_CHOICES_TOKEN.
-      - traefik.http.routers.${APP_ROUTER}-choices.rule=Host(`${APP_HOST}`) && Path(`/bone/choices`)
-      - traefik.http.routers.${APP_ROUTER}-choices.priority=1000
-      - traefik.http.routers.${APP_ROUTER}-choices.entrypoints=https
-      - traefik.http.routers.${APP_ROUTER}-choices.tls.certresolver=letsencrypt
+      # The two addresses without Voidauth, for Jarvis, which shows BONE_TOKEN.
+      - traefik.http.routers.${APP_ROUTER}-jarvis.rule=Host(`${APP_HOST}`) && (Path(`/bone/choices`) || Path(`/bone/state`))
+      - traefik.http.routers.${APP_ROUTER}-jarvis.priority=1000
+      - traefik.http.routers.${APP_ROUTER}-jarvis.entrypoints=https
+      - traefik.http.routers.${APP_ROUTER}-jarvis.tls.certresolver=letsencrypt
       - traefik.http.routers.${APP_ROUTER}-http.rule=Host(`${APP_HOST}`)
       - traefik.http.routers.${APP_ROUTER}-http.entrypoints=http
       - traefik.http.routers.${APP_ROUTER}-http.middlewares=redirect-to-https@docker

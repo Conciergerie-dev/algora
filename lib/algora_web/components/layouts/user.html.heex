@@ -417,6 +417,13 @@
       </nav>
     </header>
     {@inner_content}
+    <p
+      :if={at = Algora.Bone.sent_at()}
+      id="sent-at"
+      class="p-4 text-center text-sm text-muted-foreground"
+    >
+      À jour le {Calendar.strftime(at, "%d/%m à %H:%M")}
+    </p>
   <% else %>
     <AlgoraWeb.Components.Header.header />
     {@inner_content}

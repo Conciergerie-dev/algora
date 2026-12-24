@@ -6,14 +6,12 @@ defmodule Algora.Bone.Importer do
   lists, the totals nor the points: `AlgoraWeb.BountyLive` shows its ticket at the same address.
 
   BONE stays the only truth: every id derives from it, so two servers build the same rows, and the
-  database can be emptied at any time. Runs again when an export changes.
+  database can be emptied at any time.
   """
-  use GenServer
 
   import Ecto.Query
 
   alias Algora.Accounts.User
-  alias Algora.Bone
   alias Algora.Bone.Contract
   alias Algora.Bounties.Attempt
   alias Algora.Bounties.Bounty
@@ -25,58 +23,10 @@ defmodule Algora.Bone.Importer do
   alias Algora.Repo
   alias Algora.Workspace.Ticket
 
-  require Logger
-
-  @every 15_000
   @decider "Jarvis"
 
-  def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
-
-  @impl true
-  def init(_opts), do: {:ok, %{seen: nil, mails: %{}}, {:continue, :import}}
-
-  @impl true
-  def handle_continue(:import, state), do: {:noreply, pass(state)}
-
-  @impl true
-  def handle_info(:import, state), do: {:noreply, pass(state)}
-
-  # Nothing of a mail in a crash report.
-  @impl true
-  def format_status(status), do: Map.replace(status, :state, :hidden)
-
-  defp pass(state) do
-    Process.send_after(self(), :import, @every)
-    stamp = Bone.stamp()
-
-    if stamp == state.seen do
-      state
-    else
-      case run(state.mails) do
-        {:ok, count, mails} ->
-          Logger.info("BONE: #{count} tasks imported")
-          %{state | seen: stamp, mails: mails}
-
-        {:error, reason} ->
-          Logger.warning("BONE: not imported (#{reason})")
-          state
-      end
-    end
-  rescue
-    error ->
-      Logger.error("BONE: import failed (#{inspect(error.__struct__)})")
-      state
-  end
-
-  @doc "One pass, in one transaction: a reader never sees half an import."
-  def run(mails \\ %{}) do
-    with {:ok, contracts, mails} <- Bone.list_contracts(mails),
-         {:ok, _} <- Repo.transaction(fn -> write(rows(contracts, names())) end, timeout: 60_000) do
-      {:ok, length(contracts), mails}
-    end
-  end
-
-  defp names, do: Application.get_env(:algora, Bone, [])[:projects] || %{}
+  @doc "Replaces the rows of the last document. Inside the caller's transaction: a reader never sees half of it."
+  def write(contracts, names), do: contracts |> rows(names) |> write()
 
   # Foreign keys: parents first.
   @order [User, Ticket, Bounty, Thread, Participant, Message, Attempt, Claim, Transaction]
@@ -179,13 +129,17 @@ defmodule Algora.Bone.Importer do
         id: ids.ticket,
         provider: "bone",
         provider_id: task.message_id,
-        provider_meta: Map.put(meta(task), "state", task.state),
+        provider_meta:
+          Map.merge(meta(task), %{
+            "state" => task.state,
+            "series" => for({v, id} <- task.series, do: %{"version" => v, "id" => id})
+          }),
         type: :issue,
         title: task.title,
         description: task.text,
         number: number,
         url: url,
-        state: if(task.status in [:open, :chosen] and task.state not in ~w(done canceled), do: :open, else: :closed)
+        state: if(task.status in [:open, :chosen] and task.state not in ~w(DONE CANCELED), do: :open, else: :closed)
       })
 
     [{Ticket, ticket} | bounty(task, amount(task.approaches), ids, url, at)]
@@ -279,7 +233,7 @@ defmodule Algora.Bone.Importer do
 
   defp delivered(a) do
     money = [a.cost && "coût réel #{a.cost} $", Contract.points(a) && "#{Contract.points(a)} points"]
-    Enum.join([Enum.join(["Livrée" | Enum.filter(money, & &1)], " · ") | a.series], "\n")
+    Enum.join(["Livrée" | Enum.filter(money, & &1)], " · ")
   end
 
   defp delivery(%{status: :delivered} = a, user, ids, url, at) do
