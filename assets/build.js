@@ -61,6 +61,9 @@ let optsPuppeteer = {
 };
 
 if (watch) {
+  // Phoenix closes stdin when it stops: without this, the watcher outlives the server.
+  process.stdin.on("end", () => process.exit(0)).resume();
+
   esbuild
     .context(optsClient)
     .then((ctx) => ctx.watch())
