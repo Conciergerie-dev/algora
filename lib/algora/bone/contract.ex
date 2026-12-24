@@ -3,7 +3,7 @@ defmodule Algora.Bone.Contract do
   A task and the approaches proposed for it, read from BONE's export (pure).
 
   BONE is the only truth: an approach is a request titled `<task> · approche <key>`, related to its
-  task. `!Approved.` keeps it, `!Canceled.` rejects it, `!Applied.` on its series delivers it.
+  task. `!Approved.` keeps it, `!Canceled.` rejects it, `!Applied.` delivers it.
   Money lines: `Devis: 40` in an approach is its quote, `Cout: 31.20` next to `!Applied.` the real cost.
   A description is rewritten by a reply holding `Spec v<n>`: the highest number is the current one.
   """
@@ -50,7 +50,7 @@ defmodule Algora.Bone.Contract do
         deciders: [report["acked"], report["closed"]],
         series:
           for(
-            %{"message-id" => id, "subject" => subject} <- report["resolved-by"] || [],
+            %{"type" => "patch", "message-id" => id, "subject" => subject} <- report["related-to"] || [],
             do: {Mail.normalize(id), subject}
           ),
         created_at: report["date-raw"]
