@@ -181,6 +181,7 @@ defmodule Algora.Bone.ImporterTest do
     approach = fn key, status, cost ->
       %{
         id: key,
+        message_id: key,
         key: key,
         status: status,
         text: "",

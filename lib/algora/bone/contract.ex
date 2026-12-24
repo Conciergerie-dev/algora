@@ -43,8 +43,8 @@ defmodule Algora.Bone.Contract do
           approaches: Enum.sort_by(approaches, & &1.key),
           series:
             for(
-              %{"message_id" => id, "version" => v} when is_binary(id) and is_integer(v) <- series,
-              do: {v, normalize(id)}
+              %{"message_id" => id, "version" => v} = one when is_binary(id) and is_integer(v) <- series,
+              do: {v, normalize(id), for(mail <- List.wrap(one["mails"]), is_binary(mail), do: normalize(mail))}
             )
         })
       )
@@ -128,8 +128,8 @@ defmodule Algora.Bone.Contract do
   # PostgreSQL refuses this one byte in a text.
   defp clean(text), do: String.replace(text, <<0>>, "")
 
-  # The addresses of the pages come from it: never change it.
-  defp normalize(id), do: id |> String.trim() |> String.trim("<") |> String.trim(">") |> String.downcase()
+  @doc "A Message-ID as it is kept. The addresses of the pages come from it: never change it."
+  def normalize(id), do: id |> String.trim() |> String.trim("<") |> String.trim(">") |> String.downcase()
 
   defp id(message_id), do: :sha256 |> :crypto.hash(message_id) |> Base.encode16(case: :lower) |> binary_part(0, 16)
 end

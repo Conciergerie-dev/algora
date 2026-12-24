@@ -132,7 +132,8 @@ defmodule Algora.Bone.Importer do
         provider_meta:
           Map.merge(meta(task), %{
             "state" => task.state,
-            "series" => for({v, id} <- task.series, do: %{"version" => v, "id" => id})
+            "series" => for({v, id, _mails} <- task.series, do: %{"version" => v, "id" => id}),
+            "mails" => mails(task)
           }),
         type: :issue,
         title: task.title,
@@ -143,6 +144,27 @@ defmodule Algora.Bone.Importer do
       })
 
     [{Ticket, ticket} | bounty(task, amount(task.approaches), ids, url, at)]
+  end
+
+  # Every mail that leads to the task: its approaches, and each patch of its series.
+  defp mails(task) do
+    Enum.uniq(
+      Enum.map(task.approaches, & &1.message_id) ++ Enum.flat_map(task.series, fn {_, id, mails} -> [id | mails] end)
+    )
+  end
+
+  @doc "The address of the task a mail belongs to, for a line of BONE; `nil` when unknown."
+  def url_of_mail(message_id) do
+    id = Contract.normalize(message_id)
+
+    Repo.one(
+      from t in Ticket,
+        where: t.provider == "bone",
+        where: t.provider_id == ^id or fragment("? @> ?", t.provider_meta, ^%{"mails" => [id]}),
+        order_by: [desc: t.provider_id == ^id],
+        limit: 1,
+        select: t.url
+    )
   end
 
   @doc "The ticket shown at a bounty's address while the task has no quote."

@@ -30,6 +30,7 @@ defmodule AlgoraWeb.Plugs.BoneOnlyPlug do
   defp page?(["auth", action]), do: action in ~w(login logout)
   defp page?(["callbacks", "email", "oauth"]), do: true
   defp page?(["bone", "choices"]), do: true
+  defp page?(["bone", "mail" | _]), do: true
   defp page?([page]), do: page in ~w(projects bounties leaderboard health)
   defp page?([_org, page]), do: page in ~w(home bounties leaderboard team profile)
   defp page?([_org, "bounties", "bone-bounty-" <> _]), do: true

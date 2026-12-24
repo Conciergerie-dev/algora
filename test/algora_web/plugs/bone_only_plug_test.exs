@@ -16,6 +16,24 @@ defmodule AlgoraWeb.Plugs.BoneOnlyPlugTest do
     assert conn |> get("/bounties") |> html_response(200) =~ "Choisir la langue"
   end
 
+  test "a line of BONE opens the page of its task", %{conn: conn} do
+    {:ok, _} = Algora.BoneFixtures.send_state()
+    url = fn title -> Algora.Repo.get_by!(Algora.Workspace.Ticket, title: title).url end
+
+    for {mail, title} <- [
+          # The task itself, one of its approaches, the first patch of a series, another one.
+          {"t4@x.org", "Corriger une faute"},
+          {"T4@x.org", "Corriger une faute"},
+          {"t1b@x.org", "Exporter la liste"},
+          {"s1@x.org", "Corriger une faute"},
+          {"s2-b/1@x.org", "Corriger une faute"}
+        ] do
+      assert conn |> get("/bone/mail/#{mail}") |> redirected_to() == url.(title), mail
+    end
+
+    for path <- ["/bone/mail/inconnu@x.org", "/bone/mail/", "/bone/mail"], do: assert(get(conn, path).status == 404, path)
+  end
+
   test "the visitor's address is sent to nobody", %{conn: conn} do
     # Without the BONE mode, this public address would be looked up on an outside service.
     conn = conn |> put_req_header("x-forwarded-for", "192.0.2.7") |> get("/projects")

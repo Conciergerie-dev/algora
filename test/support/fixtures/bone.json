@@ -115,7 +115,11 @@
         },
         {
           "message_id": "s2@x.org",
-          "version": 2
+          "version": 2,
+          "mails": [
+            "s2@x.org",
+            "S2-b/1@x.org"
+          ]
         }
       ]
     }
