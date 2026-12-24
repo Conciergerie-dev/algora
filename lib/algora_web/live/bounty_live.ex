@@ -392,19 +392,36 @@ defmodule AlgoraWeb.BountyLive do
           </div>
         </.card_content>
       </.card>
-      <.card>
-        <.card_header>
-          <.card_title>Description</.card_title>
-        </.card_header>
-        <.card_content>
-          <div :if={@ticket.description not in [nil, ""]} class="prose prose-invert">
-            {Phoenix.HTML.raw(@ticket_body_html)}
-          </div>
-          <p :if={@ticket.description in [nil, ""]} class="text-muted-foreground">
-            Aucune description
-          </p>
-        </.card_content>
-      </.card>
+      <div class="flex flex-col xl:flex-row xl:items-start gap-4">
+        <.card class="flex-1 min-w-0">
+          <.card_header>
+            <.card_title>Description</.card_title>
+          </.card_header>
+          <.card_content>
+            <div :if={@ticket.description not in [nil, ""]} class="prose prose-invert">
+              {Phoenix.HTML.raw(@ticket_body_html)}
+            </div>
+            <p :if={@ticket.description in [nil, ""]} class="text-muted-foreground">
+              Aucune description
+            </p>
+          </.card_content>
+        </.card>
+        <.card id="no-approach" class="xl:w-[400px] xl:flex-none">
+          <.card_content class="flex flex-col items-center text-center">
+            <div class="mb-3 rounded-full bg-muted p-4">
+              <.icon name="tabler-messages" class="h-8 w-8 text-muted-foreground" />
+            </div>
+            <%= if @ticket.state == :closed do %>
+              <h3 class="text-sm font-medium">Aucune approche chiffrée pour cette tâche</h3>
+            <% else %>
+              <h3 class="text-sm font-medium">Aucune approche chiffrée pour l'instant</h3>
+              <p class="mt-1 text-sm text-muted-foreground">
+                Quand des agents proposeront une façon de faire cette tâche, leurs propositions et leur devis s'afficheront ici.
+              </p>
+            <% end %>
+          </.card_content>
+        </.card>
+      </div>
     </div>
     """
   end

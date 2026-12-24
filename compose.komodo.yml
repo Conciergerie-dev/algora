@@ -1,4 +1,4 @@
-# Deployment by Komodo (Conciergerie, infra repo): the stack "algora" builds this fork on the server.
+# Deployment by Komodo: the stack "algora" builds this fork on the server.
 #
 # Algora's pages fed by Jarvis: no GitHub, no Stripe, and every other route answers 404. The database is
 # a copy of what Jarvis last sent, plus the account and the choices not yet sent to BONE: do not delete it while a
@@ -44,7 +44,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
-      # Through eth0, not localhost: a wedged veth only shows from the bridged address (themisos, 2026-10-22).
+      # Through eth0, not localhost: a wedged veth only shows from the bridged address.
       test: ["CMD-SHELL", "curl --fail --silent --max-time 4 http://$$(hostname -i | cut -d' ' -f1):4000/health"]
       interval: 15s
       timeout: 5s

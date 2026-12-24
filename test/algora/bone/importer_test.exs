@@ -73,6 +73,7 @@ defmodule Algora.Bone.ImporterTest do
     assert has_element?(view, "#no-quote", "Pas encore de devis")
     assert has_element?(view, "#task-state", "à préciser")
     assert has_element?(view, "#task-series", "séries v1, v2")
+    assert has_element?(view, "#no-approach", "pour l'instant")
     assert html =~ "Corriger une faute"
     refute html =~ "$0"
     # A tag in a task is text, not HTML.
@@ -80,6 +81,11 @@ defmodule Algora.Bone.ImporterTest do
     {:ok, _view, html} = live(conn, ticket.url)
     assert html =~ "/&lt;projet&gt;/x"
     refute html =~ "<script>alert"
+
+    Repo.update!(Ecto.Changeset.change(ticket, state: :closed))
+    {:ok, closed, _html} = live(conn, ticket.url)
+    assert has_element?(closed, "#no-approach", "Aucune approche chiffrée pour cette tâche")
+    refute has_element?(closed, "#no-approach", "pour l'instant")
 
     # Nothing to do on it, even with a forged event.
     render_hook(view, "reward", %{})
