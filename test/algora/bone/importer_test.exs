@@ -102,6 +102,28 @@ defmodule Algora.Bone.ImporterTest do
     assert_raise Ecto.NoResultsError, fn -> live(conn, "/projet-9/bounties/bone-bounty-0000000000000000") end
   end
 
+  test "a published task links to its release page, with or without a quote; others do not", %{conn: conn} do
+    with_url = fn url -> %{"tasks" => Enum.map(state()["tasks"], &Map.put(&1, "release_url", url))} end
+    pages = for title <- ["Corriger une faute", "Exporter la liste"], do: fn -> Repo.get_by!(Ticket, title: title).url end
+
+    {:ok, _} = send_state(with_url.("https://releases.example.org/torrents/ab12"))
+
+    for url <- pages do
+      {:ok, view, _html} = live(conn, url.())
+      assert has_element?(view, ~s(#release-link[href="https://releases.example.org/torrents/ab12"]))
+    end
+
+    # Missing or wrong: no link, and the rest of the state still goes through.
+    for wrong <- [nil, "", "http://x.org/a", "javascript:alert(1)", "https://", "https://x y", 12] do
+      assert {:ok, 4} = send_state(with_url.(wrong))
+
+      for url <- pages do
+        {:ok, view, _html} = live(conn, url.())
+        refute has_element?(view, "#release-link"), inspect(wrong)
+      end
+    end
+  end
+
   test "a quote that comes later keeps the address" do
     task = %Contract{
       id: "t",

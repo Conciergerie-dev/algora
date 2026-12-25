@@ -384,6 +384,7 @@ defmodule AlgoraWeb.BountyLive do
                     )}
                   </span>
                 </p>
+                <.release_link ticket={@ticket} />
               </div>
             </div>
             <p id="no-quote" class="text-lg text-muted-foreground whitespace-nowrap">
@@ -462,6 +463,7 @@ defmodule AlgoraWeb.BountyLive do
                       >
                         {@host.provider_login || @host.name}<span :if={@ticket.repository}>/{@ticket.repository.name}#{@ticket.number}</span>
                       </.link>
+                      <.release_link ticket={@ticket} />
                     </div>
                   <% else %>
                     <div>
@@ -1039,5 +1041,21 @@ defmodule AlgoraWeb.BountyLive do
       "CANCELED" -> "annulée"
       _ -> "à préciser"
     end
+  end
+
+  # What the task produced, once Jarvis has published it.
+  defp release_link(assigns) do
+    ~H"""
+    <.link
+      :if={@ticket.provider == "bone" and @ticket.provider_meta["release_url"]}
+      id="release-link"
+      href={@ticket.provider_meta["release_url"]}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="mt-1 inline-flex items-center gap-1 text-sm text-muted-foreground underline hover:text-foreground"
+    >
+      Voir ce qui a été produit <.icon name="tabler-external-link" class="size-4" />
+    </.link>
+    """
   end
 end

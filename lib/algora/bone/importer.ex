@@ -133,7 +133,8 @@ defmodule Algora.Bone.Importer do
           Map.merge(meta(task), %{
             "state" => task.state,
             "series" => for({v, id, _mails} <- task.series, do: %{"version" => v, "id" => id}),
-            "mails" => mails(task)
+            "mails" => mails(task),
+            "release_url" => task.release_url
           }),
         type: :issue,
         title: task.title,

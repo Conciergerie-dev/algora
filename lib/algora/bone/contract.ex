@@ -6,7 +6,19 @@ defmodule Algora.Bone.Contract do
   once it is ready to be done, delivered when done, rejected when canceled.
   """
 
-  defstruct [:id, :message_id, :project, :title, :text, :status, :state, :created_at, approaches: [], series: []]
+  defstruct [
+    :id,
+    :message_id,
+    :project,
+    :title,
+    :text,
+    :status,
+    :state,
+    :created_at,
+    :release_url,
+    approaches: [],
+    series: []
+  ]
 
   @states ~w(DRAFT REFINING TODO WAITING IN_PROGRESS IN_REVIEW DONE CANCELED)
   # Column of `tickets.title`.
@@ -40,6 +52,7 @@ defmodule Algora.Bone.Contract do
           project: project,
           title: title |> clean() |> String.slice(0, @title_max),
           status: status(common.state, Enum.map(approaches, & &1.status)),
+          release_url: https(task["release_url"]),
           approaches: Enum.sort_by(approaches, & &1.key),
           series:
             for(
@@ -83,6 +96,16 @@ defmodule Algora.Bone.Contract do
   end
 
   defp common(_item), do: :error
+
+  # A wrong address costs the link, never the whole state.
+  defp https(url) when is_binary(url) do
+    case URI.new(url) do
+      {:ok, %URI{scheme: "https", host: host}} when is_binary(host) and host != "" -> url
+      _ -> nil
+    end
+  end
+
+  defp https(_url), do: nil
 
   defp duplicates?(contracts) do
     ids = Enum.flat_map(contracts, &[&1.id | Enum.map(&1.approaches, fn a -> a.id end)])
